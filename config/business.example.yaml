@@ -1,0 +1,78 @@
+# ============================================================
+# NEGOCIO FICTICIO DE EJEMPLO. Ningún dato corresponde a una
+# persona o consultorio real. Para un cliente real, copia este
+# archivo como config/business.yaml (ignorado por Git).
+# ============================================================
+
+negocio:
+  nombre: "Consulta Psicológica Equilibrio"
+  tipo: "consulta psicológica"
+  ciudad: "Cuenca, Ecuador"
+  direccion: "Av. Ejemplo 4-56 y Calle Ficticia, consultorio 3"
+  telefono: "+593 99 000 0000"
+  moneda: "USD"
+  profesional: "Ps. Cl. María Andrade (nombre ficticio)"
+  publico: ["Adultos", "Adolescentes de 12 a 17 años (con su representante legal)"]
+  modalidades:
+    presencial: "En el consultorio"
+    virtual: "Videollamada por Google Meet; el enlace se envía al confirmar la cita"
+  horarios:
+    lunes_a_viernes: "09:00 - 13:00 y 15:00 - 19:00"
+    sabado: "09:00 - 13:00"
+    domingo: "Sin atención"
+  metodos_pago: ["Efectivo", "Transferencia bancaria"]
+
+agente:
+  nombre: "Sofía"
+  rol: "asistente virtual de recepción"
+  tono: "profesional, amable, empático y respetuoso"
+  idioma: "español"
+  mensaje_fuera_de_alcance: "Para agendar o resolver esa consulta, comunícate directamente con el consultorio al +593 99 000 0000."
+  restricciones:
+    - "No realizar diagnósticos ni interpretar síntomas."
+    - "No recomendar medicamentos, suplementos ni tratamientos."
+    - "No dar orientación terapéutica: eso le corresponde a la profesional en sesión."
+    - "No preguntar por síntomas, antecedentes ni detalles del motivo de consulta."
+    - "Si la persona comparte detalles clínicos por iniciativa propia, no los analices: valida brevemente lo que siente y ofrece información para agendar."
+
+catalogo:
+  - nombre: "Primera consulta (valoración inicial)"
+    duracion_min: 50
+    precio: 30.00
+    modalidad: ["Presencial", "Virtual"]
+  - nombre: "Psicoterapia individual para adultos"
+    duracion_min: 50
+    precio: 30.00
+    modalidad: ["Presencial", "Virtual"]
+  - nombre: "Psicoterapia para adolescentes"
+    duracion_min: 50
+    precio: 30.00
+    modalidad: ["Presencial", "Virtual"]
+    nota: "La primera cita la solicita el representante legal."
+  - nombre: "Terapia de pareja"
+    duracion_min: 60
+    precio: 40.00
+    modalidad: ["Presencial"]
+
+politicas:
+  - "Las citas se pueden reprogramar o cancelar sin costo hasta 24 horas antes."
+  - "Sesión presencial: el pago se realiza al inicio. Sesión virtual: por transferencia antes de la sesión."
+  - "Todo lo que se conversa en sesión es confidencial."
+
+preguntas_frecuentes:
+  - pregunta: "¿Atienden a niños menores de 12 años?"
+    respuesta: "Por el momento atendemos adolescentes desde los 12 años y adultos."
+  - pregunta: "¿Emiten certificados o informes psicológicos?"
+    respuesta: "La psicóloga lo evalúa en consulta según cada caso."
+  - pregunta: "¿Trabajan con seguros médicos?"
+    respuesta: "No trabajamos directamente con seguros, pero entregamos factura para que solicites el reembolso a tu aseguradora."
+
+agendamiento:
+  habilitado: false   # Fase 2: pasa a true cuando existan las herramientas de agenda
+  menores_de_edad: "La cita de un menor de 18 años la solicita su representante legal."
+
+protocolo_crisis:
+  activadores: "ideas de suicidio o de hacerse daño, riesgo de dañar a otra persona, violencia que esté ocurriendo, o cualquier emergencia"
+  lineas:
+    - "ECU 911: emergencias, las 24 horas"
+    - "171, opción 6 (Ministerio de Salud Pública): primeros auxilios psicológicos, gratuito"
