@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titulo %}Inicio{% endblock %}
+{% block contenido %}
+<h1 class="titulo">Hola, {{ usuario.nombre }}</h1>
+<p class="subtitulo">Hoy es {{ hoy | fecha_larga }}</p>
+
+<div class="resumen">
+  <div class="tarjeta-numero"><span class="tarjeta-numero__valor">{{ citas_hoy | length }}</span>citas hoy</div>
+  <div class="tarjeta-numero"><span class="tarjeta-numero__valor">{{ proximas | length }}</span>próximos 7 días</div>
+  <div class="tarjeta-numero tarjeta-numero--aviso"><span class="tarjeta-numero__valor">{{ pendientes | length }}</span>pendientes de revisar</div>
+  <div class="tarjeta-numero tarjeta-numero--apagada"><span class="tarjeta-numero__valor">{{ canceladas | length }}</span>canceladas</div>
+</div>
+
+<section class="panel">
+  <h2>Citas de hoy</h2>
+  {% with citas=citas_hoy, mostrar_fecha=false, vacio="No hay citas para hoy." %}{% include "_tabla_citas.html" %}{% endwith %}
+</section>
+
+<section class="panel">
+  <h2>Pendientes de revisar</h2>
+  <p class="ayuda">Citas de menores de edad: confirma con el representante antes de la sesión.</p>
+  {% with citas=pendientes, mostrar_fecha=true, vacio="No hay citas pendientes." %}{% include "_tabla_citas.html" %}{% endwith %}
+</section>
+
+<section class="panel">
+  <h2>Próximos 7 días</h2>
+  {% with citas=proximas, mostrar_fecha=true, vacio="No hay citas en los próximos días." %}{% include "_tabla_citas.html" %}{% endwith %}
+</section>
+
+<section class="panel">
+  <h2>Canceladas</h2>
+  {% with citas=canceladas, mostrar_fecha=true, vacio="No hay cancelaciones recientes." %}{% include "_tabla_citas.html" %}{% endwith %}
+</section>
+
+<section class="panel panel--apagado">
+  <h2>Recordatorios</h2>
+  <p class="vacio">Los recordatorios automáticos por WhatsApp se activan en la Fase 4.</p>
+</section>
+{% endblock %}

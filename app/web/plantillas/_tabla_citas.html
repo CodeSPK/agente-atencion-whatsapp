@@ -1,0 +1,24 @@
+{# Lista de citas reutilizable. Recibe: citas, mostrar_fecha (bool), vacio (texto) #}
+{% if citas %}
+<ul class="citas">
+  {% for c in citas %}
+  <li class="cita cita--{{ c.estado | lower }}">
+    <div class="cita__hora">
+      {% if mostrar_fecha %}<span class="cita__fecha">{{ c.inicio | fecha_larga }}</span>{% endif %}
+      {{ c.inicio | hora }} – {{ c.fin | hora }}
+    </div>
+    <div class="cita__detalle">
+      <strong>{{ c.paciente }}</strong>{% if c.es_menor %} <span class="etiqueta">Menor</span>{% endif %}
+      <span class="cita__servicio">{{ c.servicio }} · {{ c.modalidad }}</span>
+    </div>
+    <div class="cita__estado">
+      <span class="estado estado--{{ c.estado | lower }}">{{ c.estado }}</span>
+      {% if c.asistencia_confirmada %}<span class="etiqueta etiqueta--ok">Asistencia confirmada</span>{% endif %}
+      <span class="cita__codigo">{{ c.codigo }}</span>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="vacio">{{ vacio }}</p>
+{% endif %}

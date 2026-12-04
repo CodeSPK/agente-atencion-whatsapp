@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block titulo %}Panel{% endblock %} · {{ negocio }}</title>
+  <link rel="stylesheet" href="{{ url_for('estaticos', path='panel.css') }}">
+</head>
+<body>
+{% if usuario %}
+  <header class="barra">
+    <div class="barra__marca">{{ negocio }}</div>
+    <form method="post" action="/logout" class="barra__salir">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span class="barra__usuario">{{ usuario.nombre }}</span>
+      <button type="submit" class="boton boton--claro">Cerrar sesión</button>
+    </form>
+  </header>
+  <nav class="menu" aria-label="Secciones del panel">
+    <a href="/" class="menu__item {% if seccion == 'inicio' %}menu__item--activo{% endif %}">Inicio</a>
+    <span class="menu__item menu__item--pronto" title="Próximamente">Calendario</span>
+    <span class="menu__item menu__item--pronto" title="Próximamente">Citas</span>
+    <span class="menu__item menu__item--pronto" title="Próximamente">Disponibilidad</span>
+    <span class="menu__item menu__item--pronto" title="Próximamente">Vacaciones</span>
+    <span class="menu__item menu__item--pronto" title="Próximamente">Recordatorios</span>
+    <span class="menu__item menu__item--pronto" title="Próximamente">Configuración</span>
+  </nav>
+{% endif %}
+  <main class="contenido">
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,92 @@
+/* Panel de agenda — estilo sobrio y calmado, pensado primero para el celular. */
+:root {
+  --fondo: #f6f5f1;
+  --superficie: #ffffff;
+  --texto: #2b2f2e;
+  --suave: #6b726f;
+  --linea: #e3e1da;
+  --primario: #3e6b5e;        /* verde salvia oscuro */
+  --primario-claro: #e6efeb;
+  --aviso: #a06a1b;
+  --aviso-claro: #fbf1e1;
+  --error: #a3352b;
+  --error-claro: #fbe9e7;
+  --radio: 10px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto); line-height: 1.45; }
+h1, h2 { line-height: 1.2; margin: 0 0 .5rem; }
+h2 { font-size: 1.1rem; }
+
+/* Barra superior y menú */
+.barra { display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+         padding: .75rem 1rem; background: var(--primario); color: #fff; }
+.barra__marca { font-weight: 600; }
+.barra__salir { display: flex; align-items: center; gap: .75rem; margin: 0; }
+.barra__usuario { font-size: .9rem; opacity: .9; }
+.menu { display: flex; gap: .25rem; overflow-x: auto; padding: .5rem 1rem;
+        background: var(--superficie); border-bottom: 1px solid var(--linea); }
+.menu__item { padding: .4rem .75rem; border-radius: 999px; white-space: nowrap;
+              text-decoration: none; color: var(--texto); font-size: .95rem; }
+.menu__item--activo { background: var(--primario-claro); color: var(--primario); font-weight: 600; }
+.menu__item--pronto { color: var(--suave); opacity: .6; cursor: not-allowed; }
+
+/* Contenido */
+.contenido { max-width: 960px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+.titulo { font-size: 1.5rem; }
+.subtitulo, .ayuda { color: var(--suave); margin: 0 0 1rem; }
+.ayuda { font-size: .9rem; }
+.panel { background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio);
+         padding: 1rem; margin-bottom: 1rem; }
+.panel--apagado { opacity: .7; }
+.vacio { color: var(--suave); margin: 0; }
+
+/* Tarjetas de resumen */
+.resumen { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem; margin-bottom: 1rem; }
+.tarjeta-numero { background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio);
+                  padding: .9rem; color: var(--suave); font-size: .9rem; }
+.tarjeta-numero__valor { display: block; font-size: 1.8rem; font-weight: 700; color: var(--primario); }
+.tarjeta-numero--aviso .tarjeta-numero__valor { color: var(--aviso); }
+.tarjeta-numero--apagada .tarjeta-numero__valor { color: var(--suave); }
+
+/* Lista de citas (en el celular cada cita es una tarjeta) */
+.citas { list-style: none; margin: 0; padding: 0; }
+.cita { display: grid; gap: .25rem; padding: .75rem 0; border-top: 1px solid var(--linea); }
+.cita:first-child { border-top: 0; }
+.cita--cancelada { opacity: .6; }
+.cita__hora { font-weight: 600; }
+.cita__fecha { display: block; font-weight: 400; color: var(--suave); font-size: .85rem;
+               }
+.cita__fecha::first-letter { text-transform: uppercase; }
+.cita__detalle { display: flex; flex-direction: column; align-items: flex-start; }
+.cita__servicio, .cita__codigo { color: var(--suave); font-size: .85rem; }
+.cita__estado { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.estado, .etiqueta { font-size: .75rem; padding: .15rem .55rem; border-radius: 999px;
+                     background: var(--primario-claro); color: var(--primario); }
+.estado--pendiente { background: var(--aviso-claro); color: var(--aviso); }
+.estado--cancelada { background: var(--error-claro); color: var(--error); }
+.etiqueta { background: #eeeae0; color: var(--texto); }
+.etiqueta--ok { background: var(--primario-claro); color: var(--primario); }
+
+/* Login y formularios */
+.login { max-width: 360px; margin: 10vh auto 0; background: var(--superficie); padding: 2rem 1.5rem;
+         border-radius: var(--radio); border: 1px solid var(--linea); }
+.login__titulo { font-size: 1.3rem; color: var(--primario); }
+.login__subtitulo { color: var(--suave); margin: 0 0 1.25rem; }
+.formulario { display: flex; flex-direction: column; gap: .4rem; }
+.formulario input { font: inherit; padding: .65rem .75rem; border: 1px solid var(--linea);
+                    border-radius: 8px; margin-bottom: .6rem; }
+.formulario input:focus { outline: 2px solid var(--primario); outline-offset: 1px; }
+.boton { font: inherit; border: 0; border-radius: 8px; padding: .65rem 1rem; cursor: pointer;
+         background: var(--primario); color: #fff; font-weight: 600; }
+.boton--claro { background: rgba(255,255,255,.15); padding: .4rem .8rem; font-weight: 500; }
+.alerta { background: var(--error-claro); color: var(--error); padding: .65rem .75rem;
+          border-radius: 8px; margin: 0 0 1rem; }
+
+/* Pantallas más anchas: 4 tarjetas en fila y citas en columnas */
+@media (min-width: 720px) {
+  .resumen { grid-template-columns: repeat(4, 1fr); }
+  .cita { grid-template-columns: 170px 1fr auto; align-items: center; }
+  .cita__estado { justify-content: flex-end; }
+}

@@ -132,3 +132,16 @@ class CitaEvento(Base):
     despues: Mapped[str | None] = mapped_column(Text)        # JSON
     actor: Mapped[str] = mapped_column(String(12))           # paciente | profesional | sistema
     fecha: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Usuario(Base):
+    """Usuarios del panel web. La contraseña NUNCA se guarda: solo su hash argon2."""
+    __tablename__ = "usuarios"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario: Mapped[str] = mapped_column(String(50), unique=True)
+    nombre: Mapped[str] = mapped_column(String(120))
+    hash_clave: Mapped[str] = mapped_column(String(255))
+    rol: Mapped[str] = mapped_column(String(20), default="admin")
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado_en: Mapped[datetime] = mapped_column(DateTime)
+    ultimo_acceso: Mapped[datetime | None] = mapped_column(DateTime)
