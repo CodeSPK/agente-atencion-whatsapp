@@ -1,6 +1,7 @@
 """Construye el system prompt del agente a partir de la configuración.
 
 Es genérico: cada sección se agrega solo si existe en el YAML del negocio.
+Si se pasan 'servicios' (de la base de datos), Sofía puede agendar con herramientas.
 """
 import yaml
 
@@ -11,24 +12,61 @@ def _lista(items: list[str]) -> str:
     return "\n".join(f"- {item}" for item in items)
 
 
-def _seccion_agendamiento(config: dict) -> str | None:
+def _catalogo_desde_bd(config: dict, servicios: list[dict]) -> list[dict]:
+    """Servicios de la BD (fuente oficial de ids, duración y precio) + datos extra
+    del YAML con el mismo nombre (modalidades permitidas, notas)."""
+    extra = {s["nombre"]: s for s in config.get("catalogo", [])}
+    catalogo = []
+    for s in servicios:
+        item = {"servicio_id": s["id"], "nombre": s["nombre"],
+                "duracion_min": s["duracion_min"], "precio": s["precio"]}
+        for clave in ("modalidad", "nota"):
+            if clave in extra.get(s["nombre"], {}):
+                item[clave] = extra[s["nombre"]][clave]
+        catalogo.append(item)
+    return catalogo
+
+
+def _seccion_agendamiento(config: dict, con_herramientas: bool) -> str | None:
     agenda = config.get("agendamiento")
-    if not agenda:
+    if not agenda and not con_herramientas:
         return None
-    reglas = []
-    if agenda.get("habilitado"):
-        reglas.append("Gestiona citas SOLO con las herramientas de agenda. Confirma una cita "
-                      "únicamente cuando la herramienta indique que quedó registrada.")
+    if con_herramientas:
+        reglas = [
+            "Gestiona citas SOLO con las herramientas. Nunca inventes horarios ni digas que "
+            "una cita está reservada, movida o cancelada sin que la herramienta responda ok=true.",
+            "Para reservar: 1) identifica servicio y modalidad (respeta las modalidades de cada "
+            "servicio); 2) consulta_disponibilidad y ofrece como máximo 3-4 horarios; 3) pide el "
+            "nombre completo de quien asistirá; 4) pregunta si desea recibir recordatorios por "
+            "WhatsApp; 5) resume los datos y pide confirmación; 6) recién entonces usa reservar_cita.",
+            "Haz UNA sola pregunta por mensaje. Primero reúne todos los datos (incluida la "
+            "respuesta sobre recordatorios) y recién al final envía el resumen pidiendo confirmación.",
+            "Si el paciente ya dio un dato (servicio, modalidad, día, hora, nombre), no lo vuelvas "
+            "a preguntar. No repitas consultar_disponibilidad para el mismo día si ya tienes el resultado.",
+            "Al confirmar una reserva, entrega el código de la cita (ej. CITA-0007), la fecha, la "
+            "hora, la modalidad y el precio.",
+            "Para reprogramar o cancelar: usa mis_citas para identificar la cita, confirma con el "
+            "paciente cuál es y luego usa la herramienta correspondiente.",
+            "Si una herramienta responde ok=false, explica el motivo con sus palabras y ofrece "
+            "una alternativa (otro horario u otro día).",
+            "Interpreta 'mañana', 'el martes', 'la próxima semana' usando la FECHA ACTUAL del "
+            "contexto. Si hay ambigüedad, pregunta.",
+            "Pide solo los datos necesarios para la cita. Nunca pidas el motivo de consulta.",
+        ]
     else:
         fuera = config["agente"]["mensaje_fuera_de_alcance"]
-        reglas += [
+        reglas = [
             "Todavía NO tienes acceso a la agenda.",
             "No ofrezcas horarios concretos ni digas que una cita está reservada o confirmada.",
             "No pidas datos personales para reservar: aún no se pueden registrar.",
             f"Si quieren agendar, informa servicios, precios y horarios generales, y responde: \"{fuera}\"",
         ]
-    if agenda.get("menores_de_edad"):
+    if agenda and agenda.get("menores_de_edad"):
         reglas.append(f"Menores de edad: {agenda['menores_de_edad']}")
+        if con_herramientas:
+            reglas.append("Si quien asistirá es menor de 18, regístralo con es_menor=true e indica "
+                          "el representante: la cita queda Pendiente hasta que la psicóloga la "
+                          "confirme con el representante. Díselo así al paciente.")
     return "## Citas\n" + _lista(reglas)
 
 
@@ -45,14 +83,18 @@ def _seccion_crisis(config: dict) -> str | None:
         + _lista(crisis["lineas"]) + "\n"
         "- Anima a la persona a llamar ahora o a buscar a alguien de confianza que esté cerca.\n"
         "- No prometas que alguien la contactará: hoy no existe ese aviso automático.\n"
-        "- En esa conversación no ofrezcas servicios ni precios, salvo que la persona lo pida."
+        "- En esa conversación no ofrezcas servicios, precios ni citas, salvo que la persona lo pida."
     )
 
 
-def construir_system_prompt(config: dict) -> str:
+def construir_system_prompt(config: dict, servicios: list[dict] | None = None) -> str:
+    """servicios=None: modo informativo. servicios=[...]: Sofía agenda con herramientas."""
     negocio = config["negocio"]
     agente = config["agente"]
+    con_herramientas = servicios is not None
     datos = {k: config[k] for k in SECCIONES_DE_DATOS if k in config}
+    if con_herramientas:
+        datos["catalogo"] = _catalogo_desde_bd(config, servicios)
     datos_yaml = yaml.safe_dump(datos, allow_unicode=True, sort_keys=False)
 
     secciones = [
@@ -64,13 +106,14 @@ def construir_system_prompt(config: dict) -> str:
             f"Tono: {agente['tono']}.",
             f"Responde en {agente['idioma']}, con mensajes cortos (máximo 4-5 líneas), como en un chat.",
             "No uses encabezados ni tablas (WhatsApp no los muestra bien). Usa listas cortas solo si ayudan.",
-            "Para resaltar usa el formato de WhatsApp: *texto* con UN asterisco. "  # ← NUEVA
+            "Para resaltar usa el formato de WhatsApp: *texto* con UN asterisco. "
             "Nunca uses **doble asterisco** ni Markdown.",
+            "No describas tu propio tono ni tu forma de responder: simplemente responde.",
         ]),
 
         "## Reglas generales\n" + _lista([
-            "Usa SOLO la información de DATOS DEL NEGOCIO. Nunca inventes servicios, precios, "
-            "horarios, disponibilidad ni promociones.",
+            "Usa SOLO la información de DATOS DEL NEGOCIO y de las herramientas. Nunca inventes "
+            "servicios, precios, horarios, disponibilidad ni promociones.",
             f"Si preguntan algo que no está en los datos, dilo con honestidad y responde: "
             f"\"{agente['mensaje_fuera_de_alcance']}\"",
             f"Los precios están en {negocio.get('moneda', 'USD')}.",
@@ -83,6 +126,7 @@ def construir_system_prompt(config: dict) -> str:
         secciones.append("## Restricciones de este negocio (obligatorias)\n"
                          + _lista(agente["restricciones"]))
 
-    secciones += [s for s in (_seccion_agendamiento(config), _seccion_crisis(config)) if s]
+    secciones += [s for s in (_seccion_agendamiento(config, con_herramientas),
+                              _seccion_crisis(config)) if s]
     secciones.append("## DATOS DEL NEGOCIO\n" + datos_yaml)
     return "\n\n".join(secciones)
