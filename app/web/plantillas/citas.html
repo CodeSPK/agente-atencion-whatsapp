@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titulo %}Citas{% endblock %}
+{% block contenido %}
+<div class="cabecera">
+  <h1 class="titulo">Citas de los próximos 90 días</h1>
+  <a class="boton" href="/citas/nueva">+ Nueva cita</a>
+</div>
+<div class="selector" role="group" aria-label="Filtro">
+  <a href="/citas" class="selector__op {% if ver != 'todas' %}selector__op--activa{% endif %}">Activas</a>
+  <a href="/citas?ver=todas" class="selector__op {% if ver == 'todas' %}selector__op--activa{% endif %}">Incluir canceladas</a>
+</div>
+<section class="panel">
+  {% with mostrar_fecha=true, vacio="No hay citas registradas." %}{% include "_tabla_citas.html" %}{% endwith %}
+</section>
+{% endblock %}

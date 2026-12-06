@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block titulo %}Calendario{% endblock %}
+{% block contenido %}
+<div class="cabecera">
+  <h1 class="titulo">
+    {% if vista == "mes" %}{{ dia | mes_anio | capitalize }}
+    {% elif vista == "semana" %}Semana del {{ dias[0].fecha | fecha_larga }}
+    {% else %}{{ dia | fecha_larga | capitalize }}{% endif %}
+  </h1>
+  <div class="selector" role="group" aria-label="Vista">
+    {% for v, texto in [("dia", "Día"), ("semana", "Semana"), ("mes", "Mes")] %}
+    <a href="/calendario?vista={{ v }}&fecha={{ dia.isoformat() }}"
+       class="selector__op {% if vista == v %}selector__op--activa{% endif %}">{{ texto }}</a>
+    {% endfor %}
+  </div>
+</div>
+<div class="navegacion">
+  <a class="boton boton--borde" href="/calendario?vista={{ vista }}&fecha={{ anterior.isoformat() }}">← Anterior</a>
+  <a class="boton boton--borde" href="/calendario?vista={{ vista }}&fecha={{ hoy.isoformat() }}">Hoy</a>
+  <a class="boton boton--borde" href="/calendario?vista={{ vista }}&fecha={{ siguiente.isoformat() }}">Siguiente →</a>
+  <a class="boton" href="/citas/nueva">+ Nueva cita</a>
+</div>
+
+{% if vista == "dia" %}
+<section class="panel">
+  {% if not filas %}
+  <p class="vacio">Sin atención este día.</p>
+  {% else %}
+  <ul class="leyenda">
+    <li><span class="punto punto--libre"></span>Libre</li>
+    <li><span class="punto punto--cita"></span>Cita</li>
+    <li><span class="punto punto--bloqueado"></span>Bloqueado</li>
+  </ul>
+  <ol class="dia">
+    {% for f in filas %}
+    <li class="dia__fila dia__fila--{{ f.estado }}{% if f.continua %} dia__fila--continua{% endif %}">
+      <span class="dia__hora">{{ f.hora }}</span>
+      <span class="dia__contenido">
+        {% if f.cita %}
+          <a href="/citas/{{ f.cita.codigo }}"><strong>{{ f.cita.paciente }}</strong></a>
+          · {{ f.cita.servicio }} · {{ f.cita.inicio | hora }}–{{ f.cita.fin | hora }}
+          <span class="estado estado--{{ f.cita.estado | lower }}">{{ f.cita.estado }}</span>
+        {% elif f.estado == "bloqueado" %}
+          Bloqueado{% if f.bloqueo.motivo %}: {{ f.bloqueo.motivo }}{% endif %}
+        {% elif f.estado == "libre" %}Libre
+        {% elif f.estado == "fuera" %}Fuera de horario
+        {% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</section>
+
+{% elif vista == "semana" %}
+<div class="semana">
+  {% for d in dias %}
+  <section class="semana__dia {% if d.fecha == hoy %}semana__dia--hoy{% endif %}">
+    <h2><a href="/calendario?vista=dia&fecha={{ d.fecha.isoformat() }}">{{ DIAS[d.fecha.weekday()] | capitalize }} {{ d.fecha.day }}</a></h2>
+    {% if not d.franjas %}<p class="vacio">Sin atención</p>{% endif %}
+    {% for b in d.bloqueos %}<p class="bloqueo-chip">Bloqueado {{ b.inicio | hora }}–{{ b.fin | hora }}{% if b.motivo %} · {{ b.motivo }}{% endif %}</p>{% endfor %}
+    {% for c in d.citas %}
+    <a class="mini-cita mini-cita--{{ c.estado | lower }}" href="/citas/{{ c.codigo }}">
+      <span>{{ c.inicio | hora }}</span> {{ c.paciente }}
+    </a>
+    {% endfor %}
+    {% if d.franjas and not d.citas and not d.bloqueos %}<p class="vacio">Sin citas</p>{% endif %}
+  </section>
+  {% endfor %}
+</div>
+
+{% else %}
+<section class="panel panel--sin-relleno">
+  <table class="mes">
+    <thead><tr>{% for d in DIAS %}<th scope="col">{{ d[:3] | capitalize }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for semana in semanas %}
+      <tr>
+        {% for c in semana %}
+        {% if c %}
+        <td class="mes__dia {% if c.fecha == hoy %}mes__dia--hoy{% endif %} {% if not c.atiende %}mes__dia--libre{% endif %}">
+          <a href="/calendario?vista=dia&fecha={{ c.fecha.isoformat() }}">
+            <span class="mes__numero">{{ c.fecha.day }}</span>
+            {% if c.citas %}<span class="mes__citas">{{ c.citas }} cita{{ "s" if c.citas > 1 }}</span>{% endif %}
+            {% if c.bloqueado %}<span class="mes__bloqueo">Bloqueado</span>{% endif %}
+          </a>
+        </td>
+        {% else %}<td class="mes__vacio"></td>{% endif %}
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

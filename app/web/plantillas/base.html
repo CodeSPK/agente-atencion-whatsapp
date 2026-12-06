@@ -4,8 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
+  {# HTMX no inyecta estilos en línea (la política de seguridad los bloquearía) #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
   <title>{% block titulo %}Panel{% endblock %} · {{ negocio }}</title>
+  <link rel="icon" href="{{ url_for('estaticos', path='favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('estaticos', path='panel.css') }}">
+  <script src="{{ url_for('estaticos', path='htmx-2.0.11.min.js') }}" defer></script>
 </head>
 <body>
 {% if usuario %}
@@ -18,16 +22,17 @@
     </form>
   </header>
   <nav class="menu" aria-label="Secciones del panel">
-    <a href="/" class="menu__item {% if seccion == 'inicio' %}menu__item--activo{% endif %}">Inicio</a>
-    <span class="menu__item menu__item--pronto" title="Próximamente">Calendario</span>
-    <span class="menu__item menu__item--pronto" title="Próximamente">Citas</span>
-    <span class="menu__item menu__item--pronto" title="Próximamente">Disponibilidad</span>
-    <span class="menu__item menu__item--pronto" title="Próximamente">Vacaciones</span>
-    <span class="menu__item menu__item--pronto" title="Próximamente">Recordatorios</span>
-    <span class="menu__item menu__item--pronto" title="Próximamente">Configuración</span>
+    {% for clave, texto, ruta in [("inicio", "Inicio", "/"), ("calendario", "Calendario", "/calendario"), ("citas", "Citas", "/citas")] %}
+    <a href="{{ ruta }}" class="menu__item {% if seccion == clave %}menu__item--activo{% endif %}"
+       {% if seccion == clave %}aria-current="page"{% endif %}>{{ texto }}</a>
+    {% endfor %}
+    {% for texto in ["Disponibilidad", "Vacaciones", "Recordatorios", "Configuración"] %}
+    <span class="menu__item menu__item--pronto" title="Próximamente">{{ texto }}</span>
+    {% endfor %}
   </nav>
 {% endif %}
   <main class="contenido">
+    {% if aviso %}<p class="aviso aviso--{{ aviso.tipo }}" role="status">{{ aviso.texto }}</p>{% endif %}
     {% block contenido %}{% endblock %}
   </main>
 </body>

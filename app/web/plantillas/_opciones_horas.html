@@ -1,0 +1,9 @@
+{# Opciones del selector de hora. HTMX reemplaza el contenido del <select id="hora"> con esto. #}
+{% if not elegido_fecha %}
+<option value="">Primero elige servicio y fecha</option>
+{% elif turnos %}
+<option value="">Elige un horario ({{ turnos | length }} libres)</option>
+{% for t in turnos %}<option value="{{ t | hora }}">{{ t | hora }}</option>{% endfor %}
+{% else %}
+<option value="">No hay horarios libres ese día</option>
+{% endif %}

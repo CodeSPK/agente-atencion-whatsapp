@@ -1,11 +1,11 @@
-"""Panel web de la psicóloga (FastAPI + plantillas Jinja2).
+"""Panel web de la psicóloga (FastAPI + plantillas Jinja2 + HTMX).
 
 Ejecutar en desarrollo:
     uvicorn app.web.main:app --reload
 y abrir http://localhost:8000
 """
 import os
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Callable
 
@@ -18,7 +18,9 @@ from sqlalchemy import Engine
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.agenda import Agenda, crear_motor
-from app.agenda.servicio import _hora_actual_local
+from app.agenda.servicio import MODALIDADES, _hora_actual_local
+from app.agenda.telefonos import normalizar_telefono
+from app.web import calendario as cal
 from app.web.seguridad import LimitadorIntentos, autenticar, csrf_valido, token_csrf
 
 CARPETA = Path(__file__).parent
@@ -27,15 +29,43 @@ MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto
          "septiembre", "octubre", "noviembre", "diciembre"]
 DURACION_SESION_SEG = 8 * 60 * 60          # la sesión del panel expira a las 8 horas
 
+# Motivos de la agenda traducidos para la psicóloga
+MENSAJES = {
+    "fuera_de_horario": "Ese horario está fuera del horario de atención.",
+    "anticipacion_insuficiente": "Ese horario no cumple la anticipación mínima.",
+    "bloqueado": "Ese horario está bloqueado (personal, vacaciones o feriado).",
+    "ocupado": "Ese horario ya está ocupado por otra cita.",
+    "servicio_no_disponible": "El servicio elegido no está disponible.",
+    "no_encontrada": "No se encontró la cita.",
+    "cita_cancelada": "La cita ya estaba cancelada.",
+    "fuera_de_plazo": "La cita está demasiado cerca para modificarla.",
+    "mismo_horario": "Elegiste el mismo horario que ya tiene la cita.",
+}
+ACCIONES = {"creada": "Creada", "reprogramada": "Reprogramada", "cancelada": "Cancelada",
+            "modificada": "Modificada"}
+
+
+def _a_datetime(valor) -> datetime:
+    if isinstance(valor, datetime):
+        return valor
+    if isinstance(valor, date):
+        return datetime.combine(valor, time.min)
+    return datetime.strptime(valor, "%Y-%m-%d %H:%M")
+
 
 def fecha_larga(valor) -> str:
-    """'2026-12-09 10:00' o datetime -> 'miércoles 9 de diciembre'."""
-    dt = datetime.strptime(valor, "%Y-%m-%d %H:%M") if isinstance(valor, str) else valor
+    """'2026-12-09 10:00', date o datetime -> 'miércoles 9 de diciembre'."""
+    dt = _a_datetime(valor)
     return f"{DIAS[dt.weekday()]} {dt.day} de {MESES[dt.month - 1]}"
 
 
-def solo_hora(valor: str) -> str:
-    return valor[11:16]
+def mes_anio(valor) -> str:
+    dt = _a_datetime(valor)
+    return f"{MESES[dt.month - 1]} {dt.year}"
+
+
+def solo_hora(valor) -> str:
+    return valor.strftime("%H:%M") if isinstance(valor, (datetime, time)) else valor[11:16]
 
 
 def _nombre_negocio() -> str:
@@ -44,6 +74,13 @@ def _nombre_negocio() -> str:
         return cargar_config()["negocio"]["nombre"]
     except Exception:  # el panel funciona aunque falte el YAML
         return "Panel de agenda"
+
+
+def _leer_fecha(texto: str | None, por_defecto: date) -> date:
+    try:
+        return date.fromisoformat(texto) if texto else por_defecto
+    except ValueError:
+        return por_defecto
 
 
 def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora_actual_local,
@@ -68,9 +105,8 @@ def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora
     app.mount("/estaticos", StaticFiles(directory=CARPETA / "estaticos"), name="estaticos")
 
     plantillas = Jinja2Templates(directory=CARPETA / "plantillas")
-    plantillas.env.filters["fecha_larga"] = fecha_larga
-    plantillas.env.filters["hora"] = solo_hora
-    plantillas.env.globals["negocio"] = _nombre_negocio()
+    plantillas.env.filters.update(fecha_larga=fecha_larga, hora=solo_hora, mes_anio=mes_anio)
+    plantillas.env.globals.update(negocio=_nombre_negocio(), DIAS=DIAS, ACCIONES=ACCIONES)
 
     @app.middleware("http")
     async def cabeceras_de_seguridad(request: Request, call_next) -> Response:
@@ -85,16 +121,24 @@ def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora
 
     def render(request: Request, plantilla: str, estado: int = 200, **contexto) -> HTMLResponse:
         contexto.update(usuario=request.session.get("usuario"),
-                        csrf=token_csrf(request.session))
+                        csrf=token_csrf(request.session),
+                        aviso=request.session.pop("aviso", None))
         return plantillas.TemplateResponse(request, plantilla, contexto, status_code=estado)
 
     def ir_a(ruta: str) -> RedirectResponse:
         return RedirectResponse(ruta, status_code=303)
 
+    def avisar(request: Request, texto: str, tipo: str = "ok") -> None:
+        """Mensaje que se muestra una sola vez en la siguiente página."""
+        request.session["aviso"] = {"tipo": tipo, "texto": texto}
+
+    def sin_sesion(request: Request) -> bool:
+        return not request.session.get("usuario")
+
     # ------------------------------------------------------------------ autenticación
     @app.get("/login", response_class=HTMLResponse)
     def ver_login(request: Request):
-        if request.session.get("usuario"):
+        if not sin_sesion(request):
             return ir_a("/")
         return render(request, "login.html")
 
@@ -127,7 +171,7 @@ def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora
     # ------------------------------------------------------------------ inicio
     @app.get("/", response_class=HTMLResponse)
     def inicio(request: Request):
-        if not request.session.get("usuario"):
+        if sin_sesion(request):
             return ir_a("/login")
         ahora = reloj()
         hoy = datetime.combine(ahora.date(), time.min)
@@ -141,6 +185,151 @@ def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora
                       if c["estado"] == "Cancelada"]
         return render(request, "inicio.html", seccion="inicio", hoy=ahora, citas_hoy=citas_hoy,
                       proximas=proximas, pendientes=pendientes, canceladas=canceladas)
+
+    # ------------------------------------------------------------------ calendario
+    @app.get("/calendario", response_class=HTMLResponse)
+    def ver_calendario(request: Request, vista: str = "dia", fecha: str | None = None):
+        if sin_sesion(request):
+            return ir_a("/login")
+        vista = vista if vista in ("dia", "semana", "mes") else "dia"
+        dia = _leer_fecha(fecha, reloj().date())
+        desde, hasta = cal.rango_vista(vista, dia)
+        inicio_rango = datetime.combine(desde, time.min)
+        fin_rango = datetime.combine(hasta, time.min)
+        citas = agenda.citas_entre(inicio_rango, fin_rango)
+        bloqueos = [b for b in agenda.listar_bloqueos(desde=inicio_rango)
+                    if cal._dt(b["inicio"]) < fin_rango]
+        horarios = agenda.obtener_horarios()
+        anterior, siguiente = cal.navegacion(vista, dia)
+        contexto = dict(seccion="calendario", vista=vista, dia=dia, hoy=reloj().date(),
+                        anterior=anterior, siguiente=siguiente)
+        if vista == "dia":
+            contexto["filas"] = cal.filas_del_dia(dia, horarios[dia.weekday()], citas, bloqueos)
+        elif vista == "semana":
+            contexto["dias"] = cal.dias_de_la_semana(desde, horarios, citas, bloqueos)
+        else:
+            contexto["semanas"] = cal.semanas_del_mes(dia, citas, bloqueos, horarios)
+        return render(request, "calendario.html", **contexto)
+
+    # ------------------------------------------------------------------ citas
+    @app.get("/citas", response_class=HTMLResponse)
+    def lista_citas(request: Request, ver: str = "proximas"):
+        if sin_sesion(request):
+            return ir_a("/login")
+        hoy = datetime.combine(reloj().date(), time.min)
+        citas = agenda.citas_entre(hoy, hoy + timedelta(days=90),
+                                   incluir_canceladas=(ver == "todas"))
+        return render(request, "citas.html", seccion="citas", citas=citas, ver=ver)
+
+    @app.get("/citas/horarios", response_class=HTMLResponse)
+    def opciones_de_horario(request: Request, servicio_id: int = 0, fecha: str = "",
+                            excluir: str = ""):
+        """Fragmento HTML con los horarios libres. Lo pide HTMX al cambiar servicio o fecha."""
+        if sin_sesion(request):
+            return HTMLResponse("", status_code=401)
+        turnos = []
+        dia = _leer_fecha(fecha, None) if fecha else None
+        if servicio_id and dia:
+            cita = agenda.obtener_cita(excluir) if excluir else None
+            turnos = agenda.turnos_disponibles(dia, servicio_id, validar_anticipacion=False,
+                                               excluir_cita_id=cita["id"] if cita else None)
+        return render(request, "_opciones_horas.html", turnos=turnos,
+                      elegido_fecha=bool(servicio_id and dia))
+
+    def form_nueva(request: Request, estado: int = 200, error: str | None = None, **valores):
+        return render(request, "cita_nueva.html", estado, seccion="citas", error=error,
+                      servicios=agenda.listar_servicios(), modalidades=MODALIDADES,
+                      hoy=reloj().date(), valores=valores)
+
+    @app.get("/citas/nueva", response_class=HTMLResponse)
+    def nueva_cita(request: Request):
+        if sin_sesion(request):
+            return ir_a("/login")
+        return form_nueva(request)
+
+    @app.post("/citas/nueva", response_class=HTMLResponse)
+    def crear_cita(request: Request, csrf: str = Form(""), nombre: str = Form(""),
+                   telefono: str = Form(""), servicio_id: int = Form(0),
+                   modalidad: str = Form(""), fecha: str = Form(""), hora: str = Form(""),
+                   es_menor: bool = Form(False), representante: str = Form(""),
+                   acepta_recordatorios: bool = Form(False)):
+        if sin_sesion(request):
+            return ir_a("/login")
+        valores = dict(nombre=nombre, telefono=telefono, servicio_id=servicio_id,
+                       modalidad=modalidad, fecha=fecha, es_menor=es_menor,
+                       representante=representante, acepta_recordatorios=acepta_recordatorios)
+        if not csrf_valido(request.session, csrf):
+            return form_nueva(request, 403, "La página expiró. Vuelve a intentarlo.", **valores)
+        try:
+            tel = normalizar_telefono(telefono)
+            if not nombre.strip():
+                raise ValueError("Escribe el nombre del paciente.")
+            if es_menor and not representante.strip():
+                raise ValueError("Para un menor de edad, indica el nombre del representante.")
+            if modalidad not in MODALIDADES:
+                raise ValueError("Elige la modalidad.")
+            inicio = datetime.strptime(f"{fecha} {hora}", "%Y-%m-%d %H:%M")
+        except ValueError as e:
+            texto = str(e) if "time data" not in str(e) else "Elige la fecha y el horario."
+            return form_nueva(request, 400, texto, **valores)
+        r = agenda.reservar(nombre=nombre, telefono=tel, servicio_id=servicio_id,
+                            modalidad=modalidad, inicio=inicio, es_menor=es_menor,
+                            representante=representante.strip() or None,
+                            acepta_recordatorios=acepta_recordatorios, actor="profesional")
+        if not r.ok:
+            return form_nueva(request, 409, MENSAJES.get(r.motivo, r.motivo), **valores)
+        avisar(request, f"Cita {r.codigo} registrada para el {fecha_larga(inicio)} a las "
+                        f"{inicio:%H:%M}.")
+        return ir_a(f"/citas/{r.codigo}")
+
+    def pagina_cita(request: Request, codigo: str, estado: int = 200, error: str | None = None):
+        cita = agenda.obtener_cita(codigo)
+        if cita is None:
+            return render(request, "no_encontrado.html", 404, seccion="citas")
+        servicio = next((s for s in agenda.listar_servicios(solo_activos=False)
+                         if s["nombre"] == cita["servicio"]), None)
+        return render(request, "cita_detalle.html", estado, seccion="citas", cita=cita,
+                      servicio=servicio, historial=agenda.historial(codigo),
+                      hoy=reloj().date(), error=error)
+
+    @app.get("/citas/{codigo}", response_class=HTMLResponse)
+    def detalle_cita(request: Request, codigo: str):
+        if sin_sesion(request):
+            return ir_a("/login")
+        return pagina_cita(request, codigo)
+
+    @app.post("/citas/{codigo}/reprogramar", response_class=HTMLResponse)
+    def reprogramar_cita(request: Request, codigo: str, csrf: str = Form(""),
+                         fecha: str = Form(""), hora: str = Form("")):
+        if sin_sesion(request):
+            return ir_a("/login")
+        if not csrf_valido(request.session, csrf):
+            return pagina_cita(request, codigo, 403, "La página expiró. Vuelve a intentarlo.")
+        try:
+            nuevo = datetime.strptime(f"{fecha} {hora}", "%Y-%m-%d %H:%M")
+        except ValueError:
+            return pagina_cita(request, codigo, 400, "Elige la nueva fecha y el horario.")
+        r = agenda.reprogramar(codigo, nuevo, actor="profesional")
+        if not r.ok:
+            return pagina_cita(request, codigo, 409, MENSAJES.get(r.motivo, r.motivo))
+        avisar(request, f"Cita reprogramada para el {fecha_larga(nuevo)} a las {nuevo:%H:%M}.")
+        return ir_a(f"/citas/{codigo}")
+
+    @app.post("/citas/{codigo}/cancelar", response_class=HTMLResponse)
+    def cancelar_cita(request: Request, codigo: str, csrf: str = Form(""),
+                      motivo: str = Form(""), confirmo: bool = Form(False)):
+        if sin_sesion(request):
+            return ir_a("/login")
+        if not csrf_valido(request.session, csrf):
+            return pagina_cita(request, codigo, 403, "La página expiró. Vuelve a intentarlo.")
+        if not confirmo:
+            return pagina_cita(request, codigo, 400,
+                               "Marca la casilla de confirmación para cancelar la cita.")
+        r = agenda.cancelar(codigo, actor="profesional", motivo_cancelacion=motivo.strip() or None)
+        if not r.ok:
+            return pagina_cita(request, codigo, 409, MENSAJES.get(r.motivo, r.motivo))
+        avisar(request, "Cita cancelada. El horario quedó libre.")
+        return ir_a(f"/citas/{codigo}")
 
     app.state.agenda = agenda          # accesible para los tests y las próximas fases
     return app

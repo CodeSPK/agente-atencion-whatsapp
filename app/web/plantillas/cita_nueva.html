@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block titulo %}Nueva cita{% endblock %}
+{% block contenido %}
+<p class="migas"><a href="/citas">← Citas</a></p>
+<h1 class="titulo">Nueva cita</h1>
+<p class="subtitulo">Para pacientes que llaman o escriben directamente. Puedes agendar con menos de 24 h de anticipación.</p>
+{% if error %}<p class="alerta" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/citas/nueva" class="panel formulario formulario--ancho">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset>
+    <legend>Paciente</legend>
+    <label for="nombre">Nombre completo</label>
+    <input id="nombre" name="nombre" value="{{ valores.nombre or '' }}" required maxlength="120">
+    <label for="telefono">Teléfono (WhatsApp)</label>
+    <input id="telefono" name="telefono" value="{{ valores.telefono or '' }}" required
+           inputmode="tel" placeholder="0991234567">
+    <label class="casilla"><input type="checkbox" name="es_menor" value="true" {% if valores.es_menor %}checked{% endif %}> Es menor de edad</label>
+    <label for="representante">Representante legal (solo menores)</label>
+    <input id="representante" name="representante" value="{{ valores.representante or '' }}" maxlength="120">
+    <label class="casilla"><input type="checkbox" name="acepta_recordatorios" value="true" {% if valores.acepta_recordatorios %}checked{% endif %}> Aceptó recibir recordatorios por WhatsApp</label>
+  </fieldset>
+  <fieldset>
+    <legend>Cita</legend>
+    <label for="servicio_id">Servicio</label>
+    <select id="servicio_id" name="servicio_id" required
+            hx-get="/citas/horarios" hx-trigger="change" hx-target="#hora"
+            hx-include="[name=servicio_id],[name=fecha]">
+      <option value="">Elige un servicio</option>
+      {% for s in servicios %}
+      <option value="{{ s.id }}" {% if valores.servicio_id == s.id %}selected{% endif %}>{{ s.nombre }} · {{ s.duracion_min }} min · ${{ "%.2f" | format(s.precio) }}</option>
+      {% endfor %}
+    </select>
+    <label for="modalidad">Modalidad</label>
+    <select id="modalidad" name="modalidad" required>
+      {% for m in modalidades %}<option {% if valores.modalidad == m %}selected{% endif %}>{{ m }}</option>{% endfor %}
+    </select>
+    <label for="fecha">Fecha</label>
+    <input id="fecha" name="fecha" type="date" min="{{ hoy.isoformat() }}" value="{{ valores.fecha or '' }}" required
+           hx-get="/citas/horarios" hx-trigger="change" hx-target="#hora"
+           hx-include="[name=servicio_id],[name=fecha]">
+    <label for="hora">Horario libre</label>
+    <select id="hora" name="hora" required>
+      <option value="">Primero elige servicio y fecha</option>
+    </select>
+  </fieldset>
+  <button type="submit" class="boton">Registrar cita</button>
+</form>
+{% endblock %}

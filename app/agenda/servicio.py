@@ -79,6 +79,7 @@ def _hora_actual_local() -> datetime:
 
 def _cita_a_dict(c: Cita) -> dict:
     return {
+        "id": c.id,
         "codigo": c.codigo,
         "paciente": c.paciente.nombre,
         "telefono": c.paciente.telefono,
@@ -257,15 +258,38 @@ class Agenda:
                 return SERVICIO_NO_DISPONIBLE
             return self._motivo(s, inicio, servicio, self.obtener_config(), validar_anticipacion)
 
-    def turnos_disponibles(self, fecha: date, servicio_id: int) -> list[datetime]:
-        """Horarios libres de un día para un servicio (respeta su duración)."""
+    def turnos_disponibles(self, fecha: date, servicio_id: int, validar_anticipacion: bool = True,
+                           excluir_cita_id: int | None = None) -> list[datetime]:
+        """Horarios libres de un día para un servicio (respeta su duración).
+
+        validar_anticipacion=False: vista de la profesional (puede agendar con menos de
+        24 h, pero nunca en el pasado). excluir_cita_id: al reprogramar, los bloques de
+        la propia cita no cuentan como ocupados.
+        """
         cfg = self.obtener_config()
+        ahora = self.reloj()
         with Session(self.motor) as s:
             servicio = s.get(Servicio, servicio_id)
             if servicio is None or not servicio.activo:
                 return []
             return [t for t in self._inicios_del_horario(s, fecha, servicio, cfg)
-                    if self._motivo(s, t, servicio, cfg, validar_anticipacion=True) is None]
+                    if t >= ahora
+                    and self._motivo(s, t, servicio, cfg, validar_anticipacion,
+                                     excluir_cita_id) is None]
+
+    def obtener_horarios(self) -> dict[int, list[tuple[time, time]]]:
+        """Horario laboral de toda la semana: {0: [(09:00, 13:00), (15:00, 19:00)], …}."""
+        horarios: dict[int, list[tuple[time, time]]] = {d: [] for d in range(7)}
+        with Session(self.motor) as s:
+            for h in s.scalars(select(HorarioLaboral).order_by(HorarioLaboral.hora_inicio)):
+                horarios[h.dia_semana].append((h.hora_inicio, h.hora_fin))
+        return horarios
+
+    def obtener_cita(self, codigo: str) -> dict | None:
+        """Detalle de una cita (vista de la profesional, sin validar teléfono)."""
+        with Session(self.motor) as s:
+            cita = s.scalar(select(Cita).where(Cita.codigo == codigo))
+            return _cita_a_dict(cita) if cita else None
 
     # ==================================================================
     # Reservas
