@@ -15,7 +15,7 @@ negocio:
   publico: ["Adultos", "Adolescentes de 12 a 17 años (con su representante legal)"]
   modalidades:
     presencial: "En el consultorio"
-    virtual: "Videollamada por Google Meet; el enlace se envía al confirmar la cita"
+    virtual: "Videollamada por Google Meet; la psicóloga envía el enlace antes de la sesión"
   horarios:
     lunes_a_viernes: "09:00 - 13:00 y 15:00 - 19:00"
     sabado: "09:00 - 13:00"
