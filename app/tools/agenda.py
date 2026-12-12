@@ -47,6 +47,20 @@ DEFINICIONES = [
         },
     },
     {
+        "name": "verificar_horario",
+        "description": ("Úsala cuando el paciente pide un día Y una hora concretos. Dice si ese "
+                        "horario está libre; si no lo está, devuelve hasta 3 alternativas cercanas."),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "servicio_id": {"type": "integer"},
+                "fecha": {"type": "string", "description": "YYYY-MM-DD"},
+                "hora": {"type": "string", "description": "HH:MM en formato 24 h (3 pm = 15:00)"},
+            },
+            "required": ["servicio_id", "fecha", "hora"],
+        },
+    },
+    {
         "name": "reservar_cita",
         "description": ("Registra una cita. Úsala solo cuando el paciente ya CONFIRMÓ servicio, "
                         "modalidad, fecha, hora y nombre. La cita existe únicamente si la "
@@ -122,6 +136,20 @@ def _resumen(cita: dict) -> dict:
             "hora": f"{inicio:%H:%M}", "estado": cita["estado"]}
 
 
+def _alternativas(agenda: Agenda, servicio_id: int, pedido: datetime, cantidad: int = 3) -> list[dict]:
+    """Los horarios libres más cercanos al pedido: primero el mismo día, luego los siguientes."""
+    candidatos = sorted(agenda.turnos_disponibles(pedido.date(), servicio_id),
+                        key=lambda t: abs(t - pedido))[:cantidad]
+    dia = pedido.date()
+    for _ in range(MAX_DIAS_CONSULTA):
+        if len(candidatos) >= cantidad:
+            break
+        dia += timedelta(days=1)
+        candidatos += agenda.turnos_disponibles(dia, servicio_id)[:cantidad - len(candidatos)]
+    return [{"fecha": t.date().isoformat(), "dia": fecha_larga(t), "hora": f"{t:%H:%M}"}
+            for t in sorted(candidatos)]
+
+
 def _fallo(motivo: str) -> dict:
     return {"ok": False, "motivo": motivo, "explicacion": EXPLICACIONES.get(motivo, motivo)}
 
@@ -148,6 +176,19 @@ def ejecutar(agenda: Agenda, telefono: str, nombre: str, datos: dict) -> dict:
                 horas = [f"{t:%H:%M}" for t in agenda.turnos_disponibles(dia, int(datos["servicio_id"]))]
                 libres[f"{dia.isoformat()} ({fecha_larga(dia)})"] = horas
             return {"ok": True, "horarios_libres": libres}
+
+        if nombre == "verificar_horario":
+            servicio_id = int(datos["servicio_id"])
+            pedido = _fecha_hora(datos["fecha"], datos["hora"])
+            motivo = agenda.motivo_no_disponible(pedido, servicio_id)
+            if motivo is None:
+                return {"ok": True, "disponible": True, "fecha": fecha_larga(pedido),
+                        "hora": f"{pedido:%H:%M}"}
+            if motivo == "servicio_no_disponible":
+                return _fallo(motivo)
+            return {"ok": True, "disponible": False, "motivo": motivo,
+                    "explicacion": EXPLICACIONES.get(motivo, motivo),
+                    "alternativas": _alternativas(agenda, servicio_id, pedido)}
 
         if nombre == "reservar_cita":
             if datos.get("es_menor") and not (datos.get("representante") or "").strip():
