@@ -4,6 +4,7 @@ Ejecutar en desarrollo:
     uvicorn app.web.main:app --reload
 y abrir http://localhost:8000
 """
+import logging
 import os
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Callable
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import Engine
@@ -22,6 +23,9 @@ from app.agenda.servicio import MODALIDADES, _hora_actual_local
 from app.agenda.telefonos import normalizar_telefono
 from app.web import calendario as cal
 from app.web.seguridad import LimitadorIntentos, autenticar, csrf_valido, token_csrf
+from app.whatsapp.webhook import ConfigWhatsApp, crear_router
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
 
 CARPETA = Path(__file__).parent
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -83,9 +87,30 @@ def _leer_fecha(texto: str | None, por_defecto: date) -> date:
         return por_defecto
 
 
+def _fabrica_de_sofia(agenda: Agenda) -> Callable[[str], object]:
+    """Crea un agente Sofía por número de WhatsApp. La configuración y el cliente de
+    Anthropic se preparan con el primer mensaje y se comparten entre conversaciones."""
+    compartido: dict = {}
+
+    def fabricar(telefono: str):
+        if not compartido:
+            import anthropic
+
+            from app.agent import Agente
+            from app.config import cargar_config
+            compartido.update(config=cargar_config(), cliente=anthropic.Anthropic(), clase=Agente)
+        return compartido["clase"](compartido["config"], client=compartido["cliente"],
+                                   agenda=agenda, telefono=telefono)
+    return fabricar
+
+
 def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora_actual_local,
-              clave_secreta: str | None = None, solo_https: bool | None = None) -> FastAPI:
-    """Fábrica de la aplicación. Los tests le pasan una BD en memoria y un reloj fijo."""
+              clave_secreta: str | None = None, solo_https: bool | None = None,
+              whatsapp: ConfigWhatsApp | None = None,
+              fabrica_agente: Callable[[str], object] | None = None,
+              cliente_whatsapp=None) -> FastAPI:
+    """Fábrica de la aplicación. Los tests le pasan una BD en memoria, un reloj fijo y,
+    para WhatsApp, una configuración, un agente y un cliente falsos."""
     load_dotenv()
     clave_secreta = clave_secreta or os.getenv("SECRET_KEY")
     if not clave_secreta or len(clave_secreta) < 32:
@@ -330,6 +355,17 @@ def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora
             return pagina_cita(request, codigo, 409, MENSAJES.get(r.motivo, r.motivo))
         avisar(request, "Cita cancelada. El horario quedó libre.")
         return ir_a(f"/citas/{codigo}")
+
+    # ------------------------------------------------------------------ WhatsApp
+    cfg_whatsapp = whatsapp or ConfigWhatsApp.desde_entorno()
+    if cfg_whatsapp:
+        app.include_router(crear_router(cfg_whatsapp, fabrica_agente or _fabrica_de_sofia(agenda),
+                                        cliente_whatsapp))
+        logging.getLogger("whatsapp").info("Webhook de WhatsApp activo en /webhook")
+    else:
+        @app.api_route("/webhook", methods=["GET", "POST"])
+        def webhook_desactivado():
+            return PlainTextResponse("WhatsApp no está configurado en .env", status_code=503)
 
     app.state.agenda = agenda          # accesible para los tests y las próximas fases
     return app

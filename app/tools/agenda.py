@@ -95,7 +95,10 @@ DEFINICIONES = [
             "type": "object",
             "properties": {
                 "codigo": {"type": "string"},
-                "motivo": {"type": "string", "description": "Motivo general, sin detalles clínicos"},
+                "motivo": {"type": "string",
+                           "description": ("Solo si el paciente dijo el motivo; si no lo dijo, "
+                                           "omite este campo. Nunca lo inventes ni incluyas "
+                                           "detalles clínicos.")},
             },
             "required": ["codigo"],
         },
