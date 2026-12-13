@@ -74,13 +74,22 @@ def extraer_mensajes(datos: dict) -> list[dict]:
     for entrada in datos.get("entry", []):
         for cambio in entrada.get("changes", []):
             for m in cambio.get("value", {}).get("messages", []):
-                mensajes.append({
-                    "id": m.get("id"),
-                    "de": m.get("from"),
-                    "tipo": m.get("type"),
-                    "texto": (m.get("text") or {}).get("body", ""),
-                })
+                tipo, texto = m.get("type"), (m.get("text") or {}).get("body", "")
+                if tipo == "button":                       # respuesta rápida de una plantilla
+                    tipo, texto = "text", (m.get("button") or {}).get("text", "")
+                elif tipo == "interactive":                # botón o lista interactiva
+                    i = m.get("interactive") or {}
+                    respuesta = i.get("button_reply") or i.get("list_reply") or {}
+                    tipo, texto = "text", respuesta.get("title", "")
+                mensajes.append({"id": m.get("id"), "de": m.get("from"),
+                                 "tipo": tipo, "texto": texto})
     return mensajes
+
+
+def extraer_estados(datos: dict) -> list[dict]:
+    """Avisos de entrega de Meta: enviado, entregado, leído o fallido."""
+    return [e for entrada in datos.get("entry", []) for cambio in entrada.get("changes", [])
+            for e in cambio.get("value", {}).get("statuses", [])]
 
 
 def _enmascarar(telefono: str) -> str:
@@ -139,7 +148,8 @@ class Conversaciones:
 
 
 def crear_router(cfg: ConfigWhatsApp, fabrica_agente: Callable[[str], object],
-                 cliente: ClienteWhatsApp | None = None) -> APIRouter:
+                 cliente: ClienteWhatsApp | None = None,
+                 al_recibir_estado: Callable[[dict], None] | None = None) -> APIRouter:
     router = APIRouter()
     cliente = cliente or ClienteWhatsApp(cfg.token, cfg.phone_number_id, cfg.version)
     conversaciones = Conversaciones(fabrica_agente)
@@ -181,6 +191,9 @@ def crear_router(cfg: ConfigWhatsApp, fabrica_agente: Callable[[str], object],
         for mensaje in extraer_mensajes(datos):
             if mensaje["id"] and mensaje["de"] and vistos.es_nuevo(mensaje["id"]):
                 tareas.add_task(atender, mensaje)
+        if al_recibir_estado:
+            for estado in extraer_estados(datos):
+                tareas.add_task(al_recibir_estado, estado)
         return {"ok": True}       # siempre 200 rápido: Meta no debe reintentar
 
     return router

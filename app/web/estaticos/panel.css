@@ -169,6 +169,10 @@ a { color: var(--primario); }
 .historial li { margin-bottom: .5rem; }
 .historial__fecha { display: block; color: var(--suave); font-size: .85rem; }
 
+/* Estados de recordatorios */
+.estado--rec-fallido { background: var(--error-claro); color: var(--error); }
+.estado--rec-omitido, .estado--rec-enviando { background: #eeeae0; color: var(--suave); }
+
 /* Pantallas más anchas: 4 tarjetas en fila y citas en columnas */
 @media (min-width: 720px) {
   .resumen { grid-template-columns: repeat(4, 1fr); }

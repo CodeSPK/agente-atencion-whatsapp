@@ -4,8 +4,10 @@ Ejecutar en desarrollo:
     uvicorn app.web.main:app --reload
 y abrir http://localhost:8000
 """
+import asyncio
 import logging
 import os
+from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Callable
@@ -23,6 +25,8 @@ from app.agenda.servicio import MODALIDADES, _hora_actual_local
 from app.agenda.telefonos import normalizar_telefono
 from app.web import calendario as cal
 from app.web.seguridad import LimitadorIntentos, autenticar, csrf_valido, token_csrf
+from app.recordatorios import ServicioRecordatorios
+from app.whatsapp.cliente import ClienteWhatsApp
 from app.whatsapp.webhook import ConfigWhatsApp, crear_router
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
@@ -45,6 +49,8 @@ MENSAJES = {
     "fuera_de_plazo": "La cita está demasiado cerca para modificarla.",
     "mismo_horario": "Elegiste el mismo horario que ya tiene la cita.",
 }
+ESTADOS_RECORDATORIO = {"enviando": "Enviando", "enviado": "Enviado", "entregado": "Entregado",
+                        "leido": "Leído", "fallido": "Falló", "omitido": "Omitido"}
 ACCIONES = {"creada": "Creada", "reprogramada": "Reprogramada", "cancelada": "Cancelada",
             "modificada": "Modificada"}
 
@@ -104,11 +110,23 @@ def _fabrica_de_sofia(agenda: Agenda) -> Callable[[str], object]:
     return fabricar
 
 
+async def _revisar_recordatorios(servicio: ServicioRecordatorios, intervalo: int) -> None:
+    """Bucle que corre junto al servidor: revisa y envía recordatorios cada 'intervalo' s."""
+    log = logging.getLogger("recordatorios")
+    await asyncio.sleep(min(30, intervalo))          # deja terminar el arranque
+    while True:
+        try:
+            await asyncio.to_thread(servicio.procesar)   # en un hilo: no bloquea el servidor
+        except Exception:
+            log.exception("Error revisando recordatorios")
+        await asyncio.sleep(intervalo)
+
+
 def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora_actual_local,
               clave_secreta: str | None = None, solo_https: bool | None = None,
               whatsapp: ConfigWhatsApp | None = None,
               fabrica_agente: Callable[[str], object] | None = None,
-              cliente_whatsapp=None) -> FastAPI:
+              cliente_whatsapp=None, intervalo_recordatorios: int | None = None) -> FastAPI:
     """Fábrica de la aplicación. Los tests le pasan una BD en memoria, un reloj fijo y,
     para WhatsApp, una configuración, un agente y un cliente falsos."""
     load_dotenv()
@@ -124,14 +142,43 @@ def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora
     agenda = Agenda(motor, reloj=reloj)
     limitador = LimitadorIntentos()
 
-    app = FastAPI(title="Panel de agenda", docs_url=None, redoc_url=None, openapi_url=None)
+    # ------------------------------------------------------------------ WhatsApp y recordatorios
+    cfg_whatsapp = whatsapp or ConfigWhatsApp.desde_entorno()
+    recordatorios = None
+    if cfg_whatsapp:
+        cliente_whatsapp = cliente_whatsapp or ClienteWhatsApp(
+            cfg_whatsapp.token, cfg_whatsapp.phone_number_id, cfg_whatsapp.version)
+        plantilla = os.getenv("WHATSAPP_PLANTILLA_RECORDATORIO", "recordatorio_cita")
+        idioma = os.getenv("WHATSAPP_PLANTILLA_IDIOMA", "es")
+        recordatorios = ServicioRecordatorios(
+            motor, agenda,
+            enviar=lambda destino, params: cliente_whatsapp.enviar_plantilla(
+                destino, plantilla, idioma, params))
+    if intervalo_recordatorios is None:
+        intervalo_recordatorios = int(os.getenv("RECORDATORIOS_INTERVALO_SEG", "300"))
+
+    @asynccontextmanager
+    async def ciclo_de_vida(_app):
+        """Al arrancar el servidor, inicia la revisión periódica de recordatorios."""
+        tarea = None
+        if recordatorios and intervalo_recordatorios > 0:
+            tarea = asyncio.create_task(_revisar_recordatorios(recordatorios, intervalo_recordatorios))
+            logging.getLogger("recordatorios").info(
+                "Recordatorios activos: revisión cada %s s", intervalo_recordatorios)
+        yield
+        if tarea:
+            tarea.cancel()
+
+    app = FastAPI(title="Panel de agenda", docs_url=None, redoc_url=None, openapi_url=None,
+                  lifespan=ciclo_de_vida)
     app.add_middleware(SessionMiddleware, secret_key=clave_secreta, max_age=DURACION_SESION_SEG,
                        same_site="strict", https_only=solo_https, session_cookie="sesion_panel")
     app.mount("/estaticos", StaticFiles(directory=CARPETA / "estaticos"), name="estaticos")
 
     plantillas = Jinja2Templates(directory=CARPETA / "plantillas")
     plantillas.env.filters.update(fecha_larga=fecha_larga, hora=solo_hora, mes_anio=mes_anio)
-    plantillas.env.globals.update(negocio=_nombre_negocio(), DIAS=DIAS, ACCIONES=ACCIONES)
+    plantillas.env.globals.update(negocio=_nombre_negocio(), DIAS=DIAS, ACCIONES=ACCIONES,
+                                  ESTADOS_REC=ESTADOS_RECORDATORIO)
 
     @app.middleware("http")
     async def cabeceras_de_seguridad(request: Request, call_next) -> Response:
@@ -209,7 +256,8 @@ def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora
                                                     incluir_canceladas=True)
                       if c["estado"] == "Cancelada"]
         return render(request, "inicio.html", seccion="inicio", hoy=ahora, citas_hoy=citas_hoy,
-                      proximas=proximas, pendientes=pendientes, canceladas=canceladas)
+                      proximas=proximas, pendientes=pendientes, canceladas=canceladas,
+                      recordatorios=recordatorios.recientes(10) if recordatorios else None)
 
     # ------------------------------------------------------------------ calendario
     @app.get("/calendario", response_class=HTMLResponse)
@@ -356,11 +404,10 @@ def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora
         avisar(request, "Cita cancelada. El horario quedó libre.")
         return ir_a(f"/citas/{codigo}")
 
-    # ------------------------------------------------------------------ WhatsApp
-    cfg_whatsapp = whatsapp or ConfigWhatsApp.desde_entorno()
+    # ------------------------------------------------------------------ webhook
     if cfg_whatsapp:
         app.include_router(crear_router(cfg_whatsapp, fabrica_agente or _fabrica_de_sofia(agenda),
-                                        cliente_whatsapp))
+                                        cliente_whatsapp, recordatorios.registrar_estado))
         logging.getLogger("whatsapp").info("Webhook de WhatsApp activo en /webhook")
     else:
         @app.api_route("/webhook", methods=["GET", "POST"])
@@ -368,6 +415,7 @@ def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora
             return PlainTextResponse("WhatsApp no está configurado en .env", status_code=503)
 
     app.state.agenda = agenda          # accesible para los tests y las próximas fases
+    app.state.recordatorios = recordatorios
     return app
 
 

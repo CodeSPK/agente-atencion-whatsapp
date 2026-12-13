@@ -58,8 +58,16 @@ class Agente:
         if self.agenda is None:
             return self.system_prompt
         ahora: datetime = self.agenda.reloj()
-        return (self.system_prompt + "\n\n## CONTEXTO ACTUAL\n"
-                f"- Fecha actual: {fecha_larga(ahora)} ({ahora:%Y-%m-%d}), hora {ahora:%H:%M} (Ecuador).")
+        contexto = (self.system_prompt + "\n\n## CONTEXTO ACTUAL\n"
+                    f"- Fecha actual: {fecha_larga(ahora)} ({ahora:%Y-%m-%d}), hora {ahora:%H:%M} (Ecuador).")
+        from app.recordatorios import recordatorios_recientes
+        avisos = recordatorios_recientes(self.agenda.motor, self.telefono, ahora)
+        if avisos:
+            lista = "; ".join(f"{a['codigo']} ({a['cuando']})" for a in avisos)
+            contexto += (f"\n- Recordatorios enviados a este paciente en las últimas 48 h: {lista}. "
+                         "Si responde 'Confirmo mi asistencia', usa confirmar_asistencia con ese "
+                         "código. Si dice 'Quiero reprogramar', ayúdalo a elegir un nuevo horario.")
+        return contexto
 
     def responder(self, mensaje_usuario: str) -> str:
         turno = [{"role": "user", "content": mensaje_usuario}]

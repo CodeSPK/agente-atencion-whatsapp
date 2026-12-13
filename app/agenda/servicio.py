@@ -39,7 +39,10 @@ CONFIG_POR_DEFECTO = {
     "margen_min": "10",             # descanso entre sesiones
     "intervalo_inicio_min": "60",   # cada cuánto se ofrecen horarios (múltiplo de BLOQUE_MIN)
     "prefijo_codigo": "CITA",       # códigos tipo CITA-0001
+    "recordatorios_activos": "1",   # interruptor general de recordatorios por WhatsApp
+    "recordatorio_2h_activo": "0",  # segundo recordatorio 2 h antes (opcional)
 }
+CLAVES_SI_NO = ("recordatorios_activos", "recordatorio_2h_activo")
 
 # Motivos de rechazo (los usará Sofía para explicar al paciente qué pasó)
 FUERA_DE_HORARIO = "fuera_de_horario"
@@ -111,12 +114,16 @@ class Agenda:
             "margen_min": int(datos["margen_min"]),
             "intervalo_inicio_min": int(datos["intervalo_inicio_min"]),
             "prefijo_codigo": datos["prefijo_codigo"],
+            "recordatorios_activos": datos["recordatorios_activos"] == "1",
+            "recordatorio_2h_activo": datos["recordatorio_2h_activo"] == "1",
         }
 
     def actualizar_config(self, clave: str, valor) -> None:
         if clave not in CONFIG_POR_DEFECTO:
             raise ValueError(f"Clave desconocida: {clave}")
-        if clave != "prefijo_codigo":
+        if clave in CLAVES_SI_NO:
+            valor = "1" if valor in (True, 1, "1", "si", "sí", "true") else "0"
+        elif clave != "prefijo_codigo":
             numero = int(valor)
             if numero < 0 or (clave != "margen_min" and numero == 0):
                 raise ValueError(f"{clave} debe ser un número positivo")

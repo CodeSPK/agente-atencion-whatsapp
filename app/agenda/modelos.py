@@ -145,3 +145,31 @@ class Usuario(Base):
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     creado_en: Mapped[datetime] = mapped_column(DateTime)
     ultimo_acceso: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class Recordatorio(Base):
+    """Un recordatorio por WhatsApp para una cita.
+
+    La clave única (cita, tipo, hora de la cita) garantiza dos reglas:
+    - Nunca se envía dos veces el mismo recordatorio.
+    - Si la cita se reprograma, cambia la hora: el recordatorio viejo deja de aplicar
+      y se crea uno nuevo para la hora nueva (nunca se envían horarios desactualizados).
+    """
+    __tablename__ = "recordatorios"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cita_id: Mapped[int] = mapped_column(ForeignKey("citas.id"), index=True)
+    tipo: Mapped[str] = mapped_column(String(5))                 # '24h' | '2h'
+    inicio_cita: Mapped[datetime] = mapped_column(DateTime)       # hora de la cita al programarlo
+    estado: Mapped[str] = mapped_column(String(12))
+    # enviando | enviado | entregado | leido | fallido | omitido
+    intentos: Mapped[int] = mapped_column(Integer, default=0)
+    reintentable: Mapped[bool] = mapped_column(Boolean, default=False)
+    wa_message_id: Mapped[str | None] = mapped_column(String(120), index=True)
+    ultimo_error: Mapped[str | None] = mapped_column(String(300))
+    creado_en: Mapped[datetime] = mapped_column(DateTime)
+    enviado_en: Mapped[datetime | None] = mapped_column(DateTime)
+    entregado_en: Mapped[datetime | None] = mapped_column(DateTime)
+    leido_en: Mapped[datetime | None] = mapped_column(DateTime)
+
+    cita: Mapped[Cita] = relationship()
+    __table_args__ = (UniqueConstraint("cita_id", "tipo", "inicio_cita", name="ux_recordatorio"),)

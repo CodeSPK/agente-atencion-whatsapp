@@ -1,10 +1,19 @@
 """Envío de mensajes por la Cloud API de WhatsApp (Graph API de Meta)."""
 import logging
+from dataclasses import dataclass
 
 import httpx
 
 log = logging.getLogger("whatsapp")
 LIMITE_CARACTERES = 4096          # máximo de un mensaje de texto en WhatsApp
+
+
+@dataclass
+class ResultadoEnvio:
+    ok: bool
+    wa_message_id: str | None = None
+    error: str | None = None
+    reintentable: bool = False      # True si vale la pena reintentar (red caída, 5xx, 429)
 
 
 def _partir(texto: str, limite: int = LIMITE_CARACTERES) -> list[str]:
@@ -39,3 +48,28 @@ class ClienteWhatsApp:
                 log.error("WhatsApp rechazó el envío (%s): %s", r.status_code, r.text[:300])
                 exito = False
         return exito
+
+    def enviar_plantilla(self, destino: str, nombre: str, idioma: str,
+                         parametros: list[str]) -> ResultadoEnvio:
+        """Envía una plantilla aprobada (necesaria para escribir fuera de la ventana de 24 h)."""
+        cuerpo = {
+            "messaging_product": "whatsapp", "to": destino, "type": "template",
+            "template": {
+                "name": nombre, "language": {"code": idioma},
+                "components": [{"type": "body",
+                                "parameters": [{"type": "text", "text": p} for p in parametros]}],
+            },
+        }
+        try:
+            r = httpx.post(self.url, json=cuerpo, headers=self.cabeceras, timeout=15)
+        except httpx.HTTPError as e:
+            return ResultadoEnvio(ok=False, error=f"Sin conexión: {type(e).__name__}", reintentable=True)
+        if r.status_code >= 400:
+            log.error("WhatsApp rechazó la plantilla (%s): %s", r.status_code, r.text[:300])
+            return ResultadoEnvio(ok=False, error=r.text[:300],
+                                  reintentable=r.status_code >= 500 or r.status_code == 429)
+        try:
+            wamid = r.json()["messages"][0]["id"]
+        except (ValueError, KeyError, IndexError):
+            wamid = None
+        return ResultadoEnvio(ok=True, wa_message_id=wamid)

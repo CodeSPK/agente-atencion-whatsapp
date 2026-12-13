@@ -32,8 +32,25 @@
   {% with citas=canceladas, mostrar_fecha=true, vacio="No hay cancelaciones recientes." %}{% include "_tabla_citas.html" %}{% endwith %}
 </section>
 
-<section class="panel panel--apagado">
-  <h2>Recordatorios</h2>
-  <p class="vacio">Los recordatorios automáticos por WhatsApp se activan en la Fase 4.</p>
+<section class="panel">
+  <h2>Recordatorios por WhatsApp</h2>
+  {% if recordatorios is none %}
+  <p class="vacio">WhatsApp no está configurado: los recordatorios están desactivados.</p>
+  {% elif not recordatorios %}
+  <p class="vacio">Todavía no se ha enviado ningún recordatorio.</p>
+  {% else %}
+  <ul class="citas">
+    {% for r in recordatorios %}
+    <li class="cita">
+      <div class="cita__hora"><span class="cita__fecha">Cita del {{ r.inicio_cita | fecha_larga }}</span>{{ r.inicio_cita | hora }}</div>
+      <div class="cita__detalle">
+        <a href="/citas/{{ r.codigo }}" class="cita__paciente">{{ r.paciente }}</a>
+        <span class="cita__servicio">Aviso {{ r.tipo }} antes{% if r.intentos > 1 %} · {{ r.intentos }} intentos{% endif %}{% if r.error %} · {{ r.error[:80] }}{% endif %}</span>
+      </div>
+      <div class="cita__estado"><span class="estado estado--rec-{{ r.estado }}">{{ ESTADOS_REC.get(r.estado, r.estado) }}</span></div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
 </section>
 {% endblock %}
