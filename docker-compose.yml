@@ -1,0 +1,59 @@
+# Producción: app + PostgreSQL + Caddy (HTTPS automático con Let's Encrypt)
+# Uso en el servidor:  docker compose up -d --build
+# Los secretos se leen del archivo .env del servidor (nunca se suben a GitHub).
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ENTORNO: produccion
+      DATABASE_URL: postgresql+psycopg://sofia:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}@db:5432/agenda
+      TZ: America/Guayaquil
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [interna]
+    # Sin "ports": la app no es accesible desde internet, solo a través de Caddy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: agenda
+      POSTGRES_USER: sofia
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}
+      TZ: America/Guayaquil
+    volumes:
+      - datos_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sofia -d agenda"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [interna]
+    # Sin "ports": PostgreSQL nunca queda expuesto a internet
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO: ${DOMINIO:?Falta DOMINIO en .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - datos_caddy:/data
+      - config_caddy:/config
+    depends_on: [app]
+    networks: [interna]
+
+networks:
+  interna:
+
+volumes:
+  datos_postgres:
+  datos_caddy:
+  config_caddy:

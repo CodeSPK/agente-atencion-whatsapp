@@ -140,3 +140,8 @@ def test_inicio_muestra_las_citas(cliente):
     assert "Andrea Vásquez" in html and "15:00 – 15:50" in html
     assert "Mateo Cárdenas" in html and "Pendiente" in html
     assert "miércoles 9 de diciembre" in html
+
+
+def test_salud_responde_sin_sesion(cliente):
+    r = cliente.get("/salud")
+    assert r.status_code == 200 and r.text == "ok"

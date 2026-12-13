@@ -1,0 +1,7 @@
+# Archivos que se ejecutan en Linux: siempre con finales de línea LF
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+Caddyfile   text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+.dockerignore text eol=lf

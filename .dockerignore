@@ -1,0 +1,18 @@
+# Nada de esto entra en la imagen
+.git
+.github
+.venv
+venv
+.env
+.env.*
+*.db
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.vscode/
+tests/
+docs/
+config/business.yaml
+deploy/
+*.zip

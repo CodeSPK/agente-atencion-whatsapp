@@ -1,0 +1,9 @@
+# Caddy obtiene y renueva solo el certificado HTTPS para el dominio
+{$DOMINIO} {
+	encode gzip
+	reverse_proxy app:8000
+	log {
+		output stdout
+		format console
+	}
+}

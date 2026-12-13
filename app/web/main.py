@@ -17,7 +17,7 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.agenda import Agenda, crear_motor
@@ -206,6 +206,18 @@ def crear_app(motor: Engine | None = None, reloj: Callable[[], datetime] = _hora
 
     def sin_sesion(request: Request) -> bool:
         return not request.session.get("usuario")
+
+    # ------------------------------------------------------------------ salud
+    @app.get("/salud", response_class=PlainTextResponse)
+    def salud():
+        """Para Docker y el monitoreo: comprueba que la app y la base de datos responden.
+        No revela datos: solo 'ok' o un 503."""
+        try:
+            with motor.connect() as conexion:
+                conexion.execute(text("SELECT 1"))
+        except Exception:
+            return PlainTextResponse("base de datos no disponible", status_code=503)
+        return "ok"
 
     # ------------------------------------------------------------------ autenticación
     @app.get("/login", response_class=HTMLResponse)
