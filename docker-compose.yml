@@ -11,6 +11,16 @@ services:
       ENTORNO: produccion
       DATABASE_URL: postgresql+psycopg://sofia:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}@db:5432/agenda
       TZ: America/Guayaquil
+    volumes:
+      # Configuración del negocio: vive solo en el servidor (no está en GitHub).
+      # Crear antes con:  cp config/business.example.yaml config/business.yaml
+      # create_host_path: false -> si falta el archivo, Docker avisa en vez de crear una carpeta vacía.
+      - type: bind
+        source: ./config/business.yaml
+        target: /app/config/business.yaml
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       db:
         condition: service_healthy
