@@ -32,8 +32,11 @@ from app.whatsapp.cliente import ClienteWhatsApp
 
 log = logging.getLogger("whatsapp")
 MINUTOS_INACTIVIDAD = 120        # tras 2 h sin mensajes, la conversación empieza de cero
-# Espera antes de responder, para juntar mensajes enviados seguidos ("su" / "si" / "si")
-SEGUNDOS_AGRUPAR = float(os.getenv("WHATSAPP_AGRUPAR_SEGUNDOS", "2.5"))
+# Mensajes enviados seguidos ("quiero" / "una cita" / "para el viernes") se responden juntos:
+# se espera a que el paciente deje de escribir SEGUNDOS_AGRUPAR (cada mensaje nuevo reinicia
+# la espera), pero nunca más de SEGUNDOS_AGRUPAR_MAX desde el primer mensaje.
+SEGUNDOS_AGRUPAR = float(os.getenv("WHATSAPP_AGRUPAR_SEGUNDOS", "6"))
+SEGUNDOS_AGRUPAR_MAX = float(os.getenv("WHATSAPP_AGRUPAR_MAX_SEGUNDOS", "20"))
 # Solo estos tipos reciben "solo puedo leer texto". El resto (reacciones con emoji,
 # eventos del sistema, mensajes no soportados) se ignora en silencio.
 TIPOS_MULTIMEDIA = {"audio", "image", "video", "document", "sticker", "location", "contacts"}
@@ -135,6 +138,8 @@ class Conversaciones:
         self._agentes: dict[str, tuple[object, float]] = {}
         self._candados: dict[str, threading.Lock] = {}
         self._pendientes: dict[str, list[str]] = {}
+        self._ultimo: dict[str, float] = {}       # hora del último mensaje pendiente
+        self._primero: dict[str, float] = {}      # hora del primer mensaje pendiente
         self._candado_general = threading.Lock()
 
     def _limpiar(self, ahora: float) -> None:
@@ -157,20 +162,34 @@ class Conversaciones:
         with self._candado(telefono):
             return self._responder_con_candado_tomado(telefono, texto)
 
-    def recibir(self, telefono: str, texto: str, espera: float = 0) -> str | None:
+    def recibir(self, telefono: str, texto: str, espera: float = 0,
+                espera_maxima: float | None = None) -> str | None:
         """Junta los mensajes que un paciente envía seguidos y los responde UNA vez.
 
-        Cada mensaje se anota como pendiente; tras una breve espera, la primera tarea que
-        toma el candado del número responde a todos los pendientes juntos (uno por línea).
-        Las demás tareas ya no encuentran nada pendiente y devuelven None (sin respuesta).
+        Cada mensaje se anota como pendiente y reinicia la espera: se responde cuando el
+        paciente lleva 'espera' segundos sin escribir, o al cumplirse 'espera_maxima' desde
+        su primer mensaje pendiente. La primera tarea que toma el candado responde a todos
+        los pendientes juntos (uno por línea); las demás devuelven None (sin respuesta).
         """
+        maxima = espera * 3 if espera_maxima is None else espera_maxima
+        ahora = time.monotonic()
         with self._candado_general:
             self._pendientes.setdefault(telefono, []).append(texto)
-        if espera > 0:
-            time.sleep(espera)
+            self._ultimo[telefono] = ahora
+            self._primero.setdefault(telefono, ahora)
+        while espera > 0:
+            with self._candado_general:
+                if telefono not in self._primero:      # otra tarea ya respondió todo
+                    break
+                objetivo = min(self._ultimo[telefono] + espera, self._primero[telefono] + maxima)
+            restante = objetivo - time.monotonic()
+            if restante <= 0:
+                break
+            time.sleep(min(restante, 0.5))
         with self._candado(telefono):
             with self._candado_general:
                 textos = self._pendientes.pop(telefono, [])
+                self._primero.pop(telefono, None)
             if not textos:
                 return None
             return self._responder_con_candado_tomado(telefono, "\n".join(textos))
@@ -182,6 +201,7 @@ def crear_router(cfg: ConfigWhatsApp, fabrica_agente: Callable[[str], object],
                  espera_agrupar: float | None = None) -> APIRouter:
     router = APIRouter()
     espera = SEGUNDOS_AGRUPAR if espera_agrupar is None else espera_agrupar
+    espera_maxima = max(SEGUNDOS_AGRUPAR_MAX, espera)
     cliente = cliente or ClienteWhatsApp(cfg.token, cfg.phone_number_id, cfg.version)
     conversaciones = Conversaciones(fabrica_agente)
     vistos = MensajesVistos()
@@ -194,7 +214,8 @@ def crear_router(cfg: ConfigWhatsApp, fabrica_agente: Callable[[str], object],
             if tipo == "text":
                 if not mensaje["texto"].strip():
                     return
-                respuesta = conversaciones.recibir(telefono, mensaje["texto"], espera)
+                respuesta = conversaciones.recibir(telefono, mensaje["texto"], espera,
+                                                   espera_maxima)
                 if respuesta is None:          # se respondió junto con el mensaje anterior
                     return
             elif tipo in TIPOS_MULTIMEDIA:

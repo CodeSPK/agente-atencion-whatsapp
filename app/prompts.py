@@ -89,6 +89,9 @@ def _seccion_agendamiento(config: dict, con_herramientas: bool) -> str | None:
                 "y apellido del representante legal. Usa EXACTAMENTE el nombre que escriba; "
                 "nunca lo deduzcas (por ejemplo, del apellido del menor). Llama al "
                 "representante solo por el nombre que te dio.",
+                "Si quien escribe dice que ES el representante (por ejemplo 'soy la mamá'), "
+                "pídele SU propio nombre y apellido (\"¿Me indicas tu nombre y apellido?\"), "
+                "no el de 'tu representante'.",
                 "La cita de un menor queda Pendiente hasta que el negocio la revise.",
                 (f"Cómo se confirma una cita de menor (dilo tal cual, sin agregar nada): {proceso}"
                  if proceso else

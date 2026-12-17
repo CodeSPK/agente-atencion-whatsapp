@@ -39,6 +39,48 @@ def test_mensajes_seguidos_se_responden_una_sola_vez():
     assert agente.recibidos == ["su\nsi\nsi"]         # con los tres mensajes juntos
 
 
+def test_escribir_despacio_tambien_se_agrupa():
+    """Como en el celular: cada mensaje llega 0,2 s después del anterior y la espera es 0,3 s.
+    Con una espera fija se habrían respondido por separado; al reiniciarse, van juntos."""
+    agente = AgenteEco()
+    conv = Conversaciones(lambda tel: agente)
+    resultados = []
+
+    def enviar(texto, retraso):
+        time.sleep(retraso)
+        resultados.append(conv.recibir("+593990000001", texto, espera=0.3, espera_maxima=5))
+
+    hilos = [threading.Thread(target=enviar, args=(t, r))
+             for t, r in (("quiero", 0), ("una cita", 0.2), ("para el viernes", 0.4))]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+    assert len([r for r in resultados if r]) == 1
+    assert agente.recibidos == ["quiero\nuna cita\npara el viernes"]
+
+
+def test_la_espera_tiene_un_tope():
+    """Si el paciente escribe sin parar, igual se responde al cumplirse el máximo."""
+    agente = AgenteEco()
+    conv = Conversaciones(lambda tel: agente)
+    resultados, inicio = [], time.monotonic()
+
+    def enviar(texto, retraso):
+        time.sleep(retraso)
+        resultados.append((conv.recibir("+593990000001", texto, espera=0.3, espera_maxima=0.5),
+                           time.monotonic() - inicio))
+
+    hilos = [threading.Thread(target=enviar, args=(f"m{i}", i * 0.2)) for i in range(6)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+    primera = min(t for r, t in resultados if r)
+    assert primera < 0.9                      # respondió al llegar al tope (0,5 s + margen)
+    assert len([r for r, _ in resultados if r]) >= 2
+
+
 def test_mensaje_aislado_se_responde_normal():
     agente = AgenteEco()
     conv = Conversaciones(lambda tel: agente)
@@ -88,3 +130,9 @@ def test_reglas_nuevas_en_el_prompt():
     assert "No ofrezcas hacer cosas para las que no tienes herramienta" in prompt
     assert "nunca digas que la cita o el horario están 'registrados'" in prompt
     assert "llegan juntos en un solo mensaje" in prompt
+
+
+def test_si_escribe_el_representante_se_le_pide_su_nombre():
+    config = {**BASE, "agendamiento": {"menores_de_edad": "La solicita su representante."}}
+    prompt = construir_system_prompt(config, SERVICIOS)
+    assert "pídele SU propio nombre y apellido" in prompt
