@@ -139,6 +139,12 @@ def test_audio_o_imagen_responde_solo_texto(entorno):
     assert agentes == {} and cliente.enviados == [("593968839519", SOLO_TEXTO)]
 
 
+def test_reaccion_con_emoji_se_ignora(entorno):
+    c, agentes, cliente = entorno
+    enviar(c, mensaje_de_meta(tipo="reaction"))
+    assert agentes == {} and cliente.enviados == []     # una reacción no se responde
+
+
 def test_estados_de_entrega_se_ignoran(entorno):
     c, agentes, cliente = entorno
     estado = {"entry": [{"changes": [{"value": {"statuses": [{"id": "wamid.1",
@@ -155,9 +161,11 @@ def test_si_sofia_falla_el_paciente_recibe_un_aviso(entorno, monkeypatch):
 
 
 def test_sin_configuracion_el_webhook_responde_503(monkeypatch):
-    monkeypatch.setattr('app.web.main.load_dotenv', lambda: None)
-    for v in ('WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET'):
-        monkeypatch.delenv(v, raising=False)
+    # Aislado del .env real: en el PC de desarrollo WhatsApp sí está configurado
+    monkeypatch.setattr("app.web.main.load_dotenv", lambda: None)
+    for variable in ("WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_VERIFY_TOKEN",
+                     "WHATSAPP_APP_SECRET"):
+        monkeypatch.delenv(variable, raising=False)
     motor = crear_motor_memoria()
     app = crear_app(motor=motor, clave_secreta="x" * 40, solo_https=False)
     with TestClient(app) as c:

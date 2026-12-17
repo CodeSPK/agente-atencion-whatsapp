@@ -11,11 +11,13 @@
 <section class="panel">
   <dl class="ficha">
     <dt>Código</dt><dd>{{ cita.codigo }}</dd>
+    <dt>Estado</dt><dd><span class="estado estado--{{ cita.estado | lower }}">{{ cita.estado }}</span>{% if cita.estado == "Pendiente" %} · revisar y confirmar con el representante{% endif %}</dd>
     <dt>Fecha</dt><dd>{{ cita.inicio | fecha_larga | capitalize }}, {{ cita.inicio | hora }} – {{ cita.fin | hora }}</dd>
     <dt>Servicio</dt><dd>{{ cita.servicio }}{% if servicio %} · ${{ "%.2f" | format(servicio.precio) }}{% endif %}</dd>
     <dt>Modalidad</dt><dd>{{ cita.modalidad }}</dd>
     <dt>Teléfono</dt><dd>{{ cita.telefono }}</dd>
     <dt>Menor de edad</dt><dd>{{ "Sí" if cita.es_menor else "No" }}</dd>
+    {% if cita.es_menor %}<dt>Representante</dt><dd>{{ cita.representante or "— no registrado —" }}</dd>{% endif %}
     <dt>Asistencia</dt><dd>{{ "Confirmada por el paciente" if cita.asistencia_confirmada else "Sin confirmar" }}</dd>
   </dl>
 </section>

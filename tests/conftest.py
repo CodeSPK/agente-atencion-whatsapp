@@ -6,7 +6,12 @@ Calendario usado en las pruebas (diciembre 2026):
 Servicios de prueba (los ids son fijos porque cada test parte de una BD vacía):
     1 = individual (50 min) · 2 = pareja (60 min) · 3 = extendida (90 min)
 """
+import os
+
 import pytest
+
+# En los tests no se espera para agrupar mensajes (en producción: 2,5 s)
+os.environ.setdefault("WHATSAPP_AGRUPAR_SEGUNDOS", "0")
 
 from app.agenda import Agenda, crear_motor_memoria
 from tests.utilidades import AHORA

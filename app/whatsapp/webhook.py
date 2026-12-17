@@ -3,7 +3,7 @@
 Flujo:
     1. GET  /webhook  -> Meta verifica que el servidor es nuestro (verify token).
     2. POST /webhook  -> llega un mensaje. Se valida la FIRMA (que venga de Meta),
-       se responde 200 de inmediato y Sofía contesta en segundo plano. Meta reintenta
+       se responde 200 de inmediato y el agente contesta en segundo plano. Meta reintenta
        si no recibe 200 rápido, y una respuesta de Claude puede tardar varios segundos.
 
 Seguridad y privacidad:
@@ -32,6 +32,11 @@ from app.whatsapp.cliente import ClienteWhatsApp
 
 log = logging.getLogger("whatsapp")
 MINUTOS_INACTIVIDAD = 120        # tras 2 h sin mensajes, la conversación empieza de cero
+# Espera antes de responder, para juntar mensajes enviados seguidos ("su" / "si" / "si")
+SEGUNDOS_AGRUPAR = float(os.getenv("WHATSAPP_AGRUPAR_SEGUNDOS", "2.5"))
+# Solo estos tipos reciben "solo puedo leer texto". El resto (reacciones con emoji,
+# eventos del sistema, mensajes no soportados) se ignora en silencio.
+TIPOS_MULTIMEDIA = {"audio", "image", "video", "document", "sticker", "location", "contacts"}
 SOLO_TEXTO = ("Por ahora solo puedo leer mensajes de texto 🙏. "
               "¿Me escribes tu consulta, por favor?")
 ERROR_TEMPORAL = ("Disculpa, tuve un problema técnico. Intenta de nuevo en unos minutos "
@@ -129,41 +134,74 @@ class Conversaciones:
         self.vida = minutos_inactividad * 60
         self._agentes: dict[str, tuple[object, float]] = {}
         self._candados: dict[str, threading.Lock] = {}
+        self._pendientes: dict[str, list[str]] = {}
         self._candado_general = threading.Lock()
 
     def _limpiar(self, ahora: float) -> None:
         for tel in [t for t, (_, uso) in self._agentes.items() if ahora - uso > self.vida]:
             del self._agentes[tel]
 
-    def responder(self, telefono: str, texto: str) -> str:
+    def _candado(self, telefono: str) -> threading.Lock:
         with self._candado_general:
-            candado = self._candados.setdefault(telefono, threading.Lock())
-        with candado:
-            ahora = time.monotonic()
+            return self._candados.setdefault(telefono, threading.Lock())
+
+    def _responder_con_candado_tomado(self, telefono: str, texto: str) -> str:
+        ahora = time.monotonic()
+        with self._candado_general:
+            self._limpiar(ahora)
+            agente = self._agentes.get(telefono, (None, 0))[0] or self.fabrica(telefono)
+            self._agentes[telefono] = (agente, ahora)
+        return agente.responder(texto)
+
+    def responder(self, telefono: str, texto: str) -> str:
+        with self._candado(telefono):
+            return self._responder_con_candado_tomado(telefono, texto)
+
+    def recibir(self, telefono: str, texto: str, espera: float = 0) -> str | None:
+        """Junta los mensajes que un paciente envía seguidos y los responde UNA vez.
+
+        Cada mensaje se anota como pendiente; tras una breve espera, la primera tarea que
+        toma el candado del número responde a todos los pendientes juntos (uno por línea).
+        Las demás tareas ya no encuentran nada pendiente y devuelven None (sin respuesta).
+        """
+        with self._candado_general:
+            self._pendientes.setdefault(telefono, []).append(texto)
+        if espera > 0:
+            time.sleep(espera)
+        with self._candado(telefono):
             with self._candado_general:
-                self._limpiar(ahora)
-                agente = self._agentes.get(telefono, (None, 0))[0] or self.fabrica(telefono)
-                self._agentes[telefono] = (agente, ahora)
-            return agente.responder(texto)
+                textos = self._pendientes.pop(telefono, [])
+            if not textos:
+                return None
+            return self._responder_con_candado_tomado(telefono, "\n".join(textos))
 
 
 def crear_router(cfg: ConfigWhatsApp, fabrica_agente: Callable[[str], object],
                  cliente: ClienteWhatsApp | None = None,
-                 al_recibir_estado: Callable[[dict], None] | None = None) -> APIRouter:
+                 al_recibir_estado: Callable[[dict], None] | None = None,
+                 espera_agrupar: float | None = None) -> APIRouter:
     router = APIRouter()
+    espera = SEGUNDOS_AGRUPAR if espera_agrupar is None else espera_agrupar
     cliente = cliente or ClienteWhatsApp(cfg.token, cfg.phone_number_id, cfg.version)
     conversaciones = Conversaciones(fabrica_agente)
     vistos = MensajesVistos()
 
     def atender(mensaje: dict) -> None:
         """Se ejecuta en segundo plano, después de responder 200 a Meta."""
-        destino = mensaje["de"]
+        destino, tipo = mensaje["de"], mensaje["tipo"]
         try:
             telefono = normalizar_telefono(destino)
-            if mensaje["tipo"] != "text" or not mensaje["texto"].strip():
+            if tipo == "text":
+                if not mensaje["texto"].strip():
+                    return
+                respuesta = conversaciones.recibir(telefono, mensaje["texto"], espera)
+                if respuesta is None:          # se respondió junto con el mensaje anterior
+                    return
+            elif tipo in TIPOS_MULTIMEDIA:
                 respuesta = SOLO_TEXTO
-            else:
-                respuesta = conversaciones.responder(telefono, mensaje["texto"])
+            else:                              # reacción, evento del sistema, etc.
+                log.info("Evento '%s' de %s ignorado", tipo, _enmascarar(destino))
+                return
             cliente.enviar_texto(destino, respuesta)
             log.info("Respondido a %s", _enmascarar(destino))
         except Exception:

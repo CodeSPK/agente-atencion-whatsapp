@@ -74,9 +74,24 @@ def test_reservar_menor_sin_representante(agenda):
 
 def test_reservar_menor_queda_pendiente_con_nota(agenda):
     r = usar(agenda, "reservar_cita", servicio_id=INDIVIDUAL, fecha="2026-12-09", hora="10:00",
-             nombre="Mateo", modalidad="Virtual", es_menor=True, representante="Rosa",
+             nombre="Mateo", modalidad="Virtual", es_menor=True, representante="Rosa Pérez",
              acepta_recordatorios=False)
     assert r["ok"] and r["cita"]["estado"] == "Pendiente" and "Pendiente" in r["nota"]
+    assert "psicóloga" not in r["nota"]          # la nota es genérica (sirve a cualquier negocio)
+    assert agenda.obtener_cita(r["cita"]["codigo"])["representante"] == "Rosa Pérez"
+
+
+
+@pytest.mark.parametrize("representante,pista", [
+    ("mamá", "nombre y apellido"), ("Representante", "nombre y apellido"),
+    ("Rosa", "nombre y apellido"), ("mateo  cando", "mismo menor"),
+])
+def test_representante_invalido_se_rechaza(agenda, representante, pista):
+    r = usar(agenda, "reservar_cita", servicio_id=INDIVIDUAL, fecha="2026-12-09", hora="10:00",
+             nombre="Mateo Cando", modalidad="Virtual", es_menor=True,
+             representante=representante, acepta_recordatorios=False)
+    assert not r["ok"] and pista in r["explicacion"]
+    assert agenda.buscar_citas(TEL_ANA) == []
 
 
 def test_datos_invalidos_no_rompen_la_conversacion(agenda):

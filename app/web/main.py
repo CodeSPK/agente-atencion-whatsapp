@@ -94,7 +94,7 @@ def _leer_fecha(texto: str | None, por_defecto: date) -> date:
 
 
 def _fabrica_de_sofia(agenda: Agenda) -> Callable[[str], object]:
-    """Crea un agente Sofía por número de WhatsApp. La configuración y el cliente de
+    """Crea un agente por número de WhatsApp. La configuración y el cliente de
     Anthropic se preparan con el primer mensaje y se comparten entre conversaciones."""
     compartido: dict = {}
 

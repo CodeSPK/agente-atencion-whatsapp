@@ -1,4 +1,4 @@
-"""Herramientas de agenda que Sofía puede usar (tool calling de Claude).
+"""Herramientas de agenda que el agente puede usar (tool calling de Claude).
 
 Reglas de diseño:
 - Claude decide CUÁNDO usar una herramienta; este código decide QUÉ pasa. Toda
@@ -16,7 +16,7 @@ from app.fechas import fecha_larga
 
 MAX_DIAS_CONSULTA = 7
 
-# Explicación de cada motivo de rechazo, para que Sofía se lo cuente al paciente.
+# Explicación de cada motivo de rechazo, para que el agente se lo cuente al paciente.
 EXPLICACIONES = {
     "fuera_de_horario": "Ese horario no está dentro del horario de atención.",
     "anticipacion_insuficiente": "Las citas se reservan con al menos 24 horas de anticipación.",
@@ -75,7 +75,9 @@ DEFINICIONES = [
                 "modalidad": {"type": "string", "enum": list(MODALIDADES)},
                 "es_menor": {"type": "boolean", "description": "true si quien asistirá es menor de 18"},
                 "representante": {"type": "string",
-                                  "description": "Nombre del representante legal (obligatorio si es_menor)"},
+                                  "description": ("Nombre y apellido del representante legal, "
+                                                  "EXACTAMENTE como lo escribió el usuario "
+                                                  "(obligatorio si es_menor). Nunca lo deduzcas.")},
                 "acepta_recordatorios": {"type": "boolean",
                                          "description": "true solo si el paciente aceptó explícitamente recibir recordatorios por WhatsApp"},
             },
@@ -158,11 +160,29 @@ def _fecha_hora(fecha: str, hora: str) -> datetime:
     return datetime.strptime(f"{fecha} {hora}", "%Y-%m-%d %H:%M")
 
 
+GENERICOS_REPRESENTANTE = {"mama", "mamá", "papa", "papá", "madre", "padre", "representante",
+                           "yo", "la mama", "la mamá", "el papa", "el papá", "tutor", "tutora"}
+
+
+def _problema_representante(nombre: str, representante: str) -> str | None:
+    """Devuelve el motivo si el representante no es un nombre válido para registrar."""
+    rep = " ".join(representante.split()).lower()
+    if not rep:
+        return "Falta el nombre del representante legal del menor. Pídeselo al usuario."
+    if rep in GENERICOS_REPRESENTANTE or len(rep.split()) < 2:
+        return ("El representante debe registrarse con nombre y apellido. "
+                "Pídeselo al usuario; no lo deduzcas.")
+    if rep == " ".join(nombre.split()).lower():
+        return ("El representante no puede ser el mismo menor. Pide el nombre y apellido "
+                "del adulto responsable.")
+    return None
+
+
 def ejecutar(agenda: Agenda, telefono: str, nombre: str, datos: dict) -> dict:
     """Ejecuta una herramienta y devuelve un resultado serializable a JSON.
 
     Nunca lanza excepciones: cualquier error se devuelve como {"ok": false, ...}
-    para que Sofía pueda explicarlo en vez de que la conversación se rompa.
+    para que el agente pueda explicarlo en vez de que la conversación se rompa.
     """
     try:
         if nombre == "consultar_disponibilidad":
@@ -191,8 +211,11 @@ def ejecutar(agenda: Agenda, telefono: str, nombre: str, datos: dict) -> dict:
                     "alternativas": _alternativas(agenda, servicio_id, pedido)}
 
         if nombre == "reservar_cita":
-            if datos.get("es_menor") and not (datos.get("representante") or "").strip():
-                return {"ok": False, "explicacion": "Falta el nombre del representante legal del menor."}
+            if datos.get("es_menor"):
+                problema = _problema_representante(datos.get("nombre", ""),
+                                                   datos.get("representante") or "")
+                if problema:
+                    return {"ok": False, "explicacion": problema}
             r = agenda.reservar(
                 nombre=datos["nombre"], telefono=telefono, servicio_id=int(datos["servicio_id"]),
                 modalidad=datos["modalidad"], inicio=_fecha_hora(datos["fecha"], datos["hora"]),
@@ -202,8 +225,9 @@ def ejecutar(agenda: Agenda, telefono: str, nombre: str, datos: dict) -> dict:
                 return _fallo(r.motivo)
             resultado = {"ok": True, "cita": _resumen(agenda.obtener_cita(r.codigo))}
             if r.estado == "Pendiente":
-                resultado["nota"] = ("Cita de menor de edad: queda Pendiente hasta que la "
-                                     "psicóloga la confirme con el representante.")
+                resultado["nota"] = ("Cita de menor de edad: queda Pendiente hasta que el negocio "
+                                     "la revise. Explica cómo se confirma SOLO con lo que dicen "
+                                     "las reglas de Citas; no prometas llamadas ni mensajes.")
             return resultado
 
         if nombre == "mis_citas":

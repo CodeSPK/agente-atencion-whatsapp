@@ -205,3 +205,21 @@ def test_normalizar_telefono(entrada, esperado):
 def test_telefono_invalido(entrada):
     with pytest.raises(ValueError):
         normalizar_telefono(entrada)
+
+
+def test_detalle_muestra_estado_y_representante(cliente):
+    r = agenda_de(cliente).reservar(
+        nombre="Carolina Cando", telefono="+593990000009", servicio_id=1, modalidad="Virtual",
+        inicio=en(MIERCOLES, "10:00"), es_menor=True, representante="María Cando Pérez",
+        actor="profesional")
+    html = cliente.get(f"/citas/{r.codigo}").text
+    assert "Representante" in html and "María Cando Pérez" in html
+    assert "revisar y confirmar con el representante" in html
+
+
+def test_detalle_de_adulto_no_muestra_representante(cliente):
+    r = agenda_de(cliente).reservar(
+        nombre="Andrea Vásquez", telefono="+593990000010", servicio_id=1, modalidad="Virtual",
+        inicio=en(MIERCOLES, "11:00"), actor="profesional")
+    html = cliente.get(f"/citas/{r.codigo}").text
+    assert "Representante" not in html

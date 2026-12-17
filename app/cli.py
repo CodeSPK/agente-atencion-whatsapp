@@ -1,4 +1,4 @@
-"""Chat por consola para probar a Sofía sin WhatsApp.
+"""Chat por consola para probar al agente sin WhatsApp.
 
 Uso:
     python -m app.cli                          # simula el WhatsApp +593990000999
@@ -6,7 +6,7 @@ Uso:
     python -m app.cli --sin-agenda             # modo solo informativo (Fase 1)
 
 Las citas se guardan en la misma base de datos que usa el panel (data/agenda.db):
-lo que Sofía agende aquí aparece en http://localhost:8000.
+lo que el agente agende aquí aparece en http://localhost:8000.
 """
 import argparse
 import json
@@ -22,7 +22,7 @@ SEP = "=" * 60
 
 
 def mostrar_herramienta(nombre: str, datos: dict, resultado: dict) -> None:
-    """Muestra en gris qué herramienta usó Sofía (útil para aprender y depurar)."""
+    """Muestra en gris qué herramienta usó el agente (útil para aprender y depurar)."""
     estado = "✅" if resultado.get("ok") else "⚠️"
     entrada = json.dumps(datos, ensure_ascii=False)
     salida = json.dumps(resultado, ensure_ascii=False)
@@ -32,7 +32,7 @@ def mostrar_herramienta(nombre: str, datos: dict, resultado: dict) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Chat de prueba con Sofía")
+    parser = argparse.ArgumentParser(description="Chat de prueba con el agente")
     parser.add_argument("--telefono", default="+593990000999",
                         help="Número de WhatsApp simulado del paciente")
     parser.add_argument("--sin-agenda", action="store_true",

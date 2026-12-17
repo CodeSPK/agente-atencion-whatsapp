@@ -175,7 +175,7 @@ class ServicioRecordatorios:
         with Session(self.motor) as s:
             rec = s.scalar(select(Recordatorio).where(Recordatorio.wa_message_id == wamid))
             if rec is None:
-                return              # no es un recordatorio (p. ej. una respuesta de Sofía)
+                return              # no es un recordatorio (p. ej. una respuesta del agente)
             ahora = self.reloj()
             if estado == "failed":
                 errores = evento.get("errors") or [{}]
@@ -203,7 +203,7 @@ class ServicioRecordatorios:
 
 def recordatorios_recientes(motor: Engine, telefono: str, ahora: datetime,
                             horas: int = 48) -> list[dict]:
-    """Recordatorios enviados a un teléfono en las últimas horas (contexto para Sofía)."""
+    """Recordatorios enviados a un teléfono en las últimas horas (contexto para el agente)."""
     with Session(motor) as s:
         filas = s.scalars(
             select(Recordatorio).join(Cita).join(Paciente)

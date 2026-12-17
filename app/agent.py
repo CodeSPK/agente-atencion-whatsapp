@@ -7,7 +7,7 @@ Ciclo de una respuesta con herramientas (tool calling):
     3. Se repite hasta que Claude responde con texto (máximo MAX_PASOS vueltas).
 
 El historial se guarda por TURNOS (mensaje del paciente + herramientas usadas +
-respuesta de Sofía), así Sofía recuerda qué consultó antes y no vuelve a verificar
+respuesta del agente), así el agente recuerda qué consultó antes y no vuelve a verificar
 lo mismo ni "se corrige". Se recorta por turnos completos para no romper los pares
 tool_use/tool_result. Los bloques de razonamiento interno ('thinking') no se
 guardan: van firmados para un system prompt exacto y el contexto cambia entre turnos.
@@ -36,7 +36,7 @@ class Agente:
     def __init__(self, config: dict, client: anthropic.Anthropic | None = None,
                  agenda=None, telefono: str | None = None,
                  al_usar_herramienta: Callable[[str, dict, dict], None] | None = None):
-        """agenda + telefono: Sofía puede agendar. Sin agenda: modo solo informativo."""
+        """agenda + telefono: el agente puede agendar. Sin agenda: modo solo informativo."""
         if agenda is not None and not telefono:
             raise ValueError("Con agenda, el teléfono del paciente es obligatorio")
         self.config = config

@@ -1,9 +1,3 @@
-# ============================================================
-# NEGOCIO FICTICIO DE EJEMPLO. Ningún dato corresponde a una
-# persona o consultorio real. Para un cliente real, copia este
-# archivo como config/business.yaml (ignorado por Git).
-# ============================================================
-
 negocio:
   nombre: "Consulta Psicológica Equilibrio"
   tipo: "consulta psicológica"
@@ -15,15 +9,14 @@ negocio:
   publico: ["Adultos", "Adolescentes de 12 a 17 años (con su representante legal)"]
   modalidades:
     presencial: "En el consultorio"
-    virtual: "Videollamada por Google Meet; la psicóloga envía el enlace antes de la sesión"
+    virtual: "Videollamada por Google Meet; el enlace se envía al confirmar la cita"
   horarios:
     lunes_a_viernes: "09:00 - 13:00 y 15:00 - 19:00"
     sabado: "09:00 - 13:00"
     domingo: "Sin atención"
   metodos_pago: ["Efectivo", "Transferencia bancaria"]
-
 agente:
-  nombre: "Sofía"
+  nombre: "Nora"
   rol: "asistente virtual de recepción"
   tono: "profesional, amable, empático y respetuoso"
   idioma: "español"
@@ -34,7 +27,6 @@ agente:
     - "No dar orientación terapéutica: eso le corresponde a la profesional en sesión."
     - "No preguntar por síntomas, antecedentes ni detalles del motivo de consulta."
     - "Si la persona comparte detalles clínicos por iniciativa propia, no los analices: valida brevemente lo que siente y ofrece información para agendar."
-
 catalogo:
   - nombre: "Primera consulta (valoración inicial)"
     duracion_min: 50
@@ -53,24 +45,20 @@ catalogo:
     duracion_min: 60
     precio: 40.00
     modalidad: ["Presencial"]
-
 politicas:
   - "Las citas se pueden reprogramar o cancelar sin costo hasta 24 horas antes."
   - "Sesión presencial: el pago se realiza al inicio. Sesión virtual: por transferencia antes de la sesión."
   - "Todo lo que se conversa en sesión es confidencial."
-
 preguntas_frecuentes:
   - pregunta: "¿Atienden a niños menores de 12 años?"
     respuesta: "Por el momento atendemos adolescentes desde los 12 años y adultos."
-  - pregunta: "¿Emiten certificados o informes psicológicos?"
-    respuesta: "La psicóloga lo evalúa en consulta según cada caso."
-  - pregunta: "¿Trabajan con seguros médicos?"
-    respuesta: "No trabajamos directamente con seguros, pero entregamos factura para que solicites el reembolso a tu aseguradora."
-
 agendamiento:
-  habilitado: false   # Fase 2: pasa a true cuando existan las herramientas de agenda
+  habilitado: false
   menores_de_edad: "La cita de un menor de 18 años la solicita su representante legal."
-
+  # Lo que el agente dice sobre cómo se confirma una cita de menor. Es un COMPROMISO del
+  # negocio: escribe solo lo que realmente se hace. Si se borra esta línea, el agente no
+  # promete nada y solo da el teléfono del consultorio.
+  confirmacion_menores: "La psicóloga revisa la solicitud y se comunica con el representante por WhatsApp o llamada en un máximo de 24 horas hábiles para confirmarla."
 protocolo_crisis:
   activadores: "ideas de suicidio o de hacerse daño, riesgo de dañar a otra persona, violencia que esté ocurriendo, o cualquier emergencia"
   lineas:

@@ -44,7 +44,7 @@ CONFIG_POR_DEFECTO = {
 }
 CLAVES_SI_NO = ("recordatorios_activos", "recordatorio_2h_activo")
 
-# Motivos de rechazo (los usará Sofía para explicar al paciente qué pasó)
+# Motivos de rechazo (los usa el agente para explicar al paciente qué pasó)
 FUERA_DE_HORARIO = "fuera_de_horario"
 ANTICIPACION_INSUFICIENTE = "anticipacion_insuficiente"
 BLOQUEADO = "bloqueado"
@@ -87,6 +87,7 @@ def _cita_a_dict(c: Cita) -> dict:
         "paciente": c.paciente.nombre,
         "telefono": c.paciente.telefono,
         "es_menor": c.paciente.es_menor,
+        "representante": c.paciente.representante,
         "servicio": c.servicio.nombre,
         "modalidad": c.modalidad,
         "inicio": _fmt(c.inicio),
